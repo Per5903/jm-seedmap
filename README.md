@@ -69,6 +69,8 @@ Portal coordinates use the standard 8∶1 scale. Existing portals and terrain ca
 
 ## Development
 
+This branch targets SeedMap **1.8.0-dev** on Minecraft Java **26.4.1**. The download links above point to stable releases. See the [development plan](ROADMAP.md) for milestones.
+
 Use Java 25 and run `./gradlew build` on the matching branch. The client JAR appears in `build/libs/`. For a development client with both maps, run `./gradlew runClient -Pmaps=both`.
 
 [MIT license](LICENSE) · [Russian reference](docs/guide.ru.md) · [Release history](https://github.com/Per5903/jm-seedmap/releases)
