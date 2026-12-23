@@ -6,7 +6,7 @@
 
 **Find a place to build. Plan a route through the Nether. Follow it home.**
 
-[Download / Скачать 1.7.0](https://github.com/Per5903/jm-seedmap/releases/tag/v1.7.0) · [Руководство на русском](docs/guide.ru.md) · [Report a bug](https://github.com/Per5903/jm-seedmap/issues/new)
+[Download / Скачать 1.7.1](https://github.com/Per5903/jm-seedmap/releases/tag/v1.7.1) · [Руководство на русском](docs/guide.ru.md) · [План 1.8.0](ROADMAP.md) · [Report a bug](https://github.com/Per5903/jm-seedmap/issues/new)
 
 ![A three-stop expedition with distance and direction on the HUD](docs/gallery/01-expedition-hud.png)
 
@@ -17,7 +17,7 @@ SeedMap uses the world seed to show structures and biomes beyond explored chunks
 <details>
 <summary>Быстрый старт на русском</summary>
 
-Выбери один JAR для своей версии Minecraft из таблицы ниже. Установи Fabric Loader, положи Fabric API и SeedMap в папку `mods`. В одиночной игре сид определится автоматически. На сервере в 26.4 и 26.4.1 укажи сид и выбери профиль вручную.
+Выбери один JAR для своей версии Minecraft из таблицы ниже. Установи Fabric Loader, положи Fabric API и SeedMap в папку `mods`. В одиночной игре сид определится автоматически. На сервере в 1.7.1 включи «Авто /seed» на вкладке «Сид» или один раз укажи известный сид. Выбор среди сохранённых профилей работает без отправки команд.
 
 Нажми <kbd>.</kbd> для поиска, <kbd>,</kbd> для настроек или <kbd>Y</kbd> для переключения слоя структур. На полноэкранной карте нажми правой кнопкой на свободное место, чтобы начать поиск от этой точки.
 
@@ -27,14 +27,14 @@ SeedMap uses the world seed to show structures and biomes beyond explored chunks
 
 Choose **one** file for your exact Minecraft Java version. Install [Fabric Loader](https://fabricmc.net/use/installer/) and [Fabric API](https://modrinth.com/mod/fabric-api) for that version, then put the mod and Fabric API in your client’s `mods` folder. Remove the older SeedMap JAR first.
 
-| Minecraft | SeedMap 1.7.0 | Source branch |
+| Minecraft | SeedMap | Source branch |
 | :--- | :--- | :--- |
-| **26.4.1** | [Download JAR](https://github.com/Per5903/jm-seedmap/releases/download/v1.7.0/jm-seedmap-26.4.1-1.7.0.jar) | [`mc/26.4.1`](https://github.com/Per5903/jm-seedmap/tree/mc/26.4.1) |
-| **26.4** | [Download JAR](https://github.com/Per5903/jm-seedmap/releases/download/v1.7.0/jm-seedmap-26.4-1.7.0.jar) | [`mc/26.4`](https://github.com/Per5903/jm-seedmap/tree/mc/26.4) |
-| **26.3** | [Download JAR](https://github.com/Per5903/jm-seedmap/releases/download/v1.7.0/jm-seedmap-26.3-1.7.0.jar) | [`mc/26.3`](https://github.com/Per5903/jm-seedmap/tree/mc/26.3) |
-| **26.2** | [Download JAR](https://github.com/Per5903/jm-seedmap/releases/download/v1.7.0/jm-seedmap-26.2-1.7.0.jar) | [`main`](https://github.com/Per5903/jm-seedmap/tree/main) |
+| **26.4.1** | [1.7.1 · JAR](https://github.com/Per5903/jm-seedmap/releases/download/v1.7.1/jm-seedmap-26.4.1-1.7.1.jar) | [`mc/26.4.1`](https://github.com/Per5903/jm-seedmap/tree/mc/26.4.1) |
+| **26.4** | [1.7.1 · JAR](https://github.com/Per5903/jm-seedmap/releases/download/v1.7.1/jm-seedmap-26.4-1.7.1.jar) | [`mc/26.4`](https://github.com/Per5903/jm-seedmap/tree/mc/26.4) |
+| **26.3** | [1.7.0 · JAR](https://github.com/Per5903/jm-seedmap/releases/download/v1.7.0/jm-seedmap-26.3-1.7.0.jar) | [`mc/26.3`](https://github.com/Per5903/jm-seedmap/tree/mc/26.3) |
+| **26.2** | [1.7.0 · JAR](https://github.com/Per5903/jm-seedmap/releases/download/v1.7.0/jm-seedmap-26.2-1.7.0.jar) | [`main`](https://github.com/Per5903/jm-seedmap/tree/main) |
 
-> **Playing on a server?** Use seed tools only where allowed. On 26.4 and 26.4.1, enter the seed and choose the world profile manually. Hash-based detection and lookup are unavailable in these builds. Single-player worlds supply their own seed.
+> **Multiplayer in 1.7.1** · Enable **Auto /seed** in the Seed tab for this server if it allows the command. Otherwise, enter a known seed once. SeedMap compares loaded biomes with saved profiles on subsequent joins. For Minecraft 26.2 and 26.3, use 1.7.0.
 
 ## On the map
 
