@@ -109,6 +109,8 @@ public final class SeedMapConfig {
 	public Map<String, Long> seeds = new LinkedHashMap<>();
 	/** Server address -> world preset id (minecraft:normal, minecraft:large_biomes, minecraft:amplified). */
 	public Map<String, String> presets = new LinkedHashMap<>();
+	/** Explicit opt-in for the vanilla seed command, scoped to one server address. */
+	public Map<String, Boolean> requestServerSeed = new LinkedHashMap<>();
 	/** Server address -> active seed profile (missing = "default"). */
 	public Map<String, String> activeProfiles = new LinkedHashMap<>();
 	/** Profile key -> seed hashes (hex) of the worlds it was used in, to recognize them again. */
@@ -167,6 +169,7 @@ public final class SeedMapConfig {
 		if (seeds == null) seeds = new LinkedHashMap<>();
 		if (presets == null) presets = new LinkedHashMap<>();
 		if (structures == null) structures = new LinkedHashMap<>();
+		if (requestServerSeed == null) requestServerSeed = new LinkedHashMap<>();
 		if (activeProfiles == null) activeProfiles = new LinkedHashMap<>();
 		if (profileHashes == null) profileHashes = new LinkedHashMap<>();
 		if (visitedMode == null) visitedMode = VisitedMode.DIM;

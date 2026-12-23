@@ -66,7 +66,7 @@ public final class SeedMap {
 	private int pinsRevision;
 	private int destinationRequest;
 	private int ticks;
-	private @Nullable Long lastHash;
+	public final ServerProfile serverProfile = new ServerProfile();
 
 	public static SeedMap get() {
 		return INSTANCE;
@@ -131,6 +131,7 @@ public final class SeedMap {
 		if (mc.level == null || player == null) {
 			return;
 		}
+		if (serverProfile.tick(mc)) return;
 		ensureWorld(mc);
 		if (portalGuide.active()) {
 			if (mc.level.dimension() != Level.OVERWORLD && mc.level.dimension() != Level.NETHER) portalGuide.stop();
@@ -177,15 +178,6 @@ public final class SeedMap {
 		if (ticks % 100 == 50) {
 			ru.per.jmseedmap.compat.SeedCrackerCompat.tick(this, mc);
 		}
-		if (ticks % 20 == 5 && mc.getSingleplayerServer() == null) {
-			// A proxy moving the player to another world sends that world's seed hash: pick its seed profile.
-			java.util.OptionalLong hash = SeedCheck.serverHashedSeed(mc.level);
-			if (hash.isPresent() && hash.getAsLong() != 0 && (lastHash == null || lastHash != hash.getAsLong())) {
-				if (lastHash != null) resetStructures();
-				lastHash = hash.getAsLong();
-				SeedProfiles.onHash(lastHash);
-			}
-		}
 	}
 
 	private void ensureWorld(Minecraft mc) {
@@ -226,7 +218,7 @@ public final class SeedMap {
 		ru.per.jmseedmap.compat.SeedCrackerCompat.reset();
 		ru.per.jmseedmap.compat.VersionCheck.reset();
 		SeedProfiles.onDisconnect();
-		lastHash = null;
+		serverProfile.reset();
 		checkAt = -1;
 		pinsRevision++;
 		revision++;
@@ -612,6 +604,7 @@ public final class SeedMap {
 
 	/** The seed profile changed: other seed, other pins and visited marks. */
 	public void onProfileChanged() {
+		serverProfile.cancel();
 		farm.stop(false);
 		seedFinder.cancel();
 		ru.per.jmseedmap.compat.SeedCrackerCompat.reset();
