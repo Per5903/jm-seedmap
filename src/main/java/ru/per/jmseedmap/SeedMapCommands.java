@@ -17,7 +17,7 @@ import java.util.function.Consumer;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
@@ -45,15 +45,15 @@ public final class SeedMapCommands {
 			ids.addAll(SeedMapConfig.get().structures.keySet());
 			StructureStyles.groups().forEach(g -> ids.add(g.key()));
 			ids.add("all");
-			return SharedSuggestionProvider.suggest(ids, builder);
+			return SuggestionContext.suggest(ids, builder);
 		};
 		SuggestionProvider<FabricClientCommandSource> biomes = (ctx, builder) -> {
 			Minecraft mc = ctx.getSource().getClient();
-			return SharedSuggestionProvider.suggestResource(
+			return SuggestionContext.suggestResource(
 				mc.level == null ? List.of() : SeedMap.get().index.possibleBiomes(mc.level.dimension()), builder);
 		};
 		SuggestionProvider<FabricClientCommandSource> groups = (ctx, builder) ->
-			SharedSuggestionProvider.suggest(StructureStyles.groups().stream().map(StructureStyles.Group::key), builder);
+			SuggestionContext.suggest(StructureStyles.groups().stream().map(StructureStyles.Group::key), builder);
 
 		dispatcher.register(literal("seedmap")
 			.executes(SeedMapCommands::status)
@@ -69,7 +69,7 @@ public final class SeedMapCommands {
 			.then(literal("clearseed").executes(SeedMapCommands::clearSeed))
 			.then(literal("preset")
 				.then(argument("preset", StringArgumentType.word())
-					.suggests((ctx, builder) -> SharedSuggestionProvider.suggest(PRESETS, builder))
+					.suggests((ctx, builder) -> SuggestionContext.suggest(PRESETS, builder))
 					.executes(SeedMapCommands::setPreset)))
 			.then(literal("on").executes(ctx -> toggle(ctx, c -> c.enabled = true, "jm_seedmap.cmd.enabled")))
 			.then(literal("off").executes(ctx -> toggle(ctx, c -> c.enabled = false, "jm_seedmap.cmd.disabled")))
@@ -117,7 +117,7 @@ public final class SeedMapCommands {
 				}))
 				.then(literal("mode")
 					.then(argument("mode", StringArgumentType.word())
-						.suggests((ctx, builder) -> SharedSuggestionProvider.suggest(List.of("show", "dim", "hide"), builder))
+						.suggests((ctx, builder) -> SuggestionContext.suggest(List.of("show", "dim", "hide"), builder))
 						.executes(SeedMapCommands::visitedMode))))
 			.then(literal("slime")
 				.then(literal("on").executes(ctx -> toggle(ctx, c -> c.showSlimeChunks = true, "jm_seedmap.cmd.slime_on")))
@@ -128,7 +128,7 @@ public final class SeedMapCommands {
 				.then(literal("list").executes(SeedMapCommands::profiles))
 				.then(literal("use")
 					.then(argument("name", StringArgumentType.word())
-						.suggests((ctx, builder) -> SharedSuggestionProvider.suggest(ru.per.jmseedmap.core.SeedProfiles.names(
+						.suggests((ctx, builder) -> SuggestionContext.suggest(ru.per.jmseedmap.core.SeedProfiles.names(
 							ru.per.jmseedmap.core.SeedProfiles.address()), builder))
 						.executes(ctx -> {
 							String name = StringArgumentType.getString(ctx, "name");
@@ -141,7 +141,7 @@ public final class SeedMapCommands {
 					.then(argument("name", StringArgumentType.word()).executes(ctx -> newProfile(ctx, StringArgumentType.getString(ctx, "name")))))
 				.then(literal("delete")
 					.then(argument("name", StringArgumentType.word())
-						.suggests((ctx, builder) -> SharedSuggestionProvider.suggest(ru.per.jmseedmap.core.SeedProfiles.names(
+						.suggests((ctx, builder) -> SuggestionContext.suggest(ru.per.jmseedmap.core.SeedProfiles.names(
 							ru.per.jmseedmap.core.SeedProfiles.address()), builder))
 						.executes(ctx -> {
 							String name = StringArgumentType.getString(ctx, "name");
@@ -204,7 +204,7 @@ public final class SeedMapCommands {
 				})))
 			.then(literal("perf")
 				.then(argument("level", StringArgumentType.word())
-					.suggests((ctx, builder) -> SharedSuggestionProvider.suggest(List.of("auto", "low", "normal", "high"), builder))
+					.suggests((ctx, builder) -> SuggestionContext.suggest(List.of("auto", "low", "normal", "high"), builder))
 					.executes(SeedMapCommands::perf)))
 			.then(literal("check").executes(ctx -> {
 				SeedMap.get().seedCheck.run(ctx.getSource().getClient(), SeedMap.get().index, false);
@@ -302,7 +302,7 @@ public final class SeedMapCommands {
 			ctx.getSource().sendError(Component.literal(e.toString()));
 			return 0;
 		}
-		net.minecraft.util.Util.getPlatform().openPath(dir);
+		com.mojang.blaze3d.Blaze3D.openPath(dir);
 		List<String> loaded = SeedMap.get().index.contexts().loadedPacks();
 		ctx.getSource().sendFeedback(Component.translatable("jm_seedmap.datapacks.folder", dir.toString()));
 		ctx.getSource().sendFeedback(loaded.isEmpty()

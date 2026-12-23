@@ -103,7 +103,7 @@ public final class StructureInfoScreen extends SeedScreen {
 	private static Button line(Component text) {
 		Button button = new Button(0, 0, 310, 20, text, b -> { }, b -> b.get()) {
 			@Override
-			protected void extractContents(net.minecraft.client.gui.GuiGraphicsExtractor g, int mx, int my, float delta) {
+			protected void extractContents(net.minecraft.client.gui.GuiGraphicsExtractor g) {
 				FitText.draw(g, getMessage(), getX() + 7, getY(), getWidth() - 14, 0xFFFFFFFF, false);
 			}
 		};

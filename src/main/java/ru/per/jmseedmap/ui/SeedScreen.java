@@ -32,8 +32,8 @@ public abstract class SeedScreen extends OptionsSubScreen {
 	}
 
 	@Override
-	public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) {
-		super.extractBackground(g, mx, my, delta);
+	public void extractBackground(GuiGraphicsExtractor g) {
+		super.extractBackground(g);
 		if (!compact()) {
 			int x = Math.max(0, width / 2 - 166);
 			g.fill(x, layout.getHeaderHeight(), width - x, height - layout.getFooterHeight(), 0x900F1011);
@@ -43,7 +43,7 @@ public abstract class SeedScreen extends OptionsSubScreen {
 	public void drawControl(GuiGraphicsExtractor g, AbstractButton b) {
 		int x = b.getX(), y = b.getY(), right = x + b.getWidth(), bottom = y + b.getHeight();
 		boolean selected = !b.active && y < layout.getHeaderHeight() && b.getWidth() <= 100;
-		boolean hover = b.active && b.isHoveredOrFocused();
+		boolean hover = b.active && (b.isHovered() || b.isFocused());
 		if (compact()) {
 			boolean row = b instanceof IconButton || b instanceof ToggleIconButton;
 			if (hover || !row) {
@@ -60,7 +60,7 @@ public abstract class SeedScreen extends OptionsSubScreen {
 	protected final void addLine(Component label) {
 		var row = new Button(0, 0, 310, 20, label, b -> {}, b -> b.get()) {
 			@Override
-			protected void extractContents(net.minecraft.client.gui.GuiGraphicsExtractor g, int mx, int my, float tick) {
+			protected void extractContents(net.minecraft.client.gui.GuiGraphicsExtractor g) {
 				FitText.draw(g, label, getX() + 4, getY(), getWidth() - 8, 0xFFE0E0E0, true);
 			}
 		};

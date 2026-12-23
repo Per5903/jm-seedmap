@@ -23,8 +23,8 @@ abstract class SeedButtonMixin {
 		}
 	}
 
-	@Inject(method = "extractWidgetRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V", at = @At("HEAD"), cancellable = true)
-	private void seedmap$fit(GuiGraphicsExtractor g, int x, int y, float tick, CallbackInfo ci) {
+	@Inject(method = "extractWidgetRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("HEAD"), cancellable = true)
+	private void seedmap$fit(GuiGraphicsExtractor g, CallbackInfo ci) {
 		var mc = Minecraft.getInstance();
 		if (!(mc.gui.screen() instanceof SeedScreen screen)) return;
 		var button = (AbstractButton) (Object) this;

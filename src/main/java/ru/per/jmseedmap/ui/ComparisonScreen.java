@@ -163,7 +163,7 @@ final class ComparisonScreen extends SeedScreen {
 		var values = columns.stream().map(value).map(Component::literal).toList();
 		var row = new Button(0, 0, 310, 20, label, b -> {}, b -> b.get()) {
 			@Override
-			protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float tick) {
+			protected void extractContents(GuiGraphicsExtractor g) {
 				int w = 207 / values.size();
 				g.fill(getX(), getY(), getX() + 310, getY() + 20, compact() ? 0x66000000 : 0x30000000);
 				FitText.draw(g, label, getX() + 3, getY(), 96, 0xFFDDDDDD, false);

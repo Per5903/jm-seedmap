@@ -289,7 +289,7 @@ public final class SeedMapConfigScreen extends SeedScreen {
 						java.nio.file.Files.createDirectories(dir);
 					} catch (java.io.IOException ignored) {
 					}
-					net.minecraft.util.Util.getPlatform().openPath(dir);
+					com.mojang.blaze3d.Blaze3D.openPath(dir);
 				}).tooltip(Tooltip.create(Component.translatable("jm_seedmap.datapacks.hint"))).build(),
 				Button.builder(Component.translatable("jm_seedmap.screen.datapacks_reload"), b -> {
 					SeedMap.get().resetStructures();

@@ -5,7 +5,6 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
 import ru.per.jmseedmap.SeedMapClient;
@@ -22,16 +21,14 @@ public final class BiomeTextures {
 
 	private static final class Entry {
 		final Identifier id;
-		final DynamicTexture texture;
 		BiomeLayer.Tile tile;
 		long mask;
 		int opacity;
 		int highlight;
 		long lastUsed;
 
-		Entry(Identifier id, DynamicTexture texture) {
+		Entry(Identifier id) {
 			this.id = id;
-			this.texture = texture;
 		}
 	}
 
@@ -53,15 +50,15 @@ public final class BiomeTextures {
 		Entry entry = entries.get(key);
 		if (entry == null) {
 			Identifier id = Identifier.fromNamespaceAndPath(SeedMapClient.MOD_ID, prefix + "/" + (created++));
-			DynamicTexture texture = new DynamicTexture(id::toString, tile.size(), tile.size(), true);
-			Minecraft.getInstance().getTextureManager().register(id, texture);
-			entry = new Entry(id, texture);
+			entry = new Entry(id);
 			entries.put(key, entry);
 		}
 		int highlight = BiomeLayer.highlightVersion();
 		if (entry.tile != tile || entry.mask != mask || entry.opacity != opacity || entry.highlight != highlight) {
-			fill(entry.texture.getPixels(), tile, mask, opacity);
-			entry.texture.upload();
+			try (var image = new NativeImage(tile.size(), tile.size(), true)) {
+				fill(image, tile, mask, opacity);
+				TileTexture.register(entry.id, image);
+			}
 			entry.tile = tile;
 			entry.mask = mask;
 			entry.opacity = opacity;

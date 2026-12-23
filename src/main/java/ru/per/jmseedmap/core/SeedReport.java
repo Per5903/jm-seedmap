@@ -27,14 +27,14 @@ public record SeedReport(int x, int z, int radius, int total, int biomes, List<L
 		nearest.forEach((type, point) -> landmarks.add(new Landmark(StructureStyles.groupOf(point.displayId()),
 			counts.get(type), point, Math.round(Math.sqrt(point.distanceSqr(x + 0.5, z + 0.5))))));
 		var source = ctx.generator().getBiomeSource();
-		var sampler = ctx.randomState().sampler();
+		var resolver = source.createUncachedResolver(ctx.randomState());
 		int qy = ctx.heightAccessor().getMaxY() >> 2;
 		var samples = new HashMap<Identifier, Integer>();
 		for (int dz = -radius; dz <= radius; dz += 64) {
 			if (cancel.getAsBoolean()) throw new java.util.concurrent.CancellationException();
 			for (int dx = -radius; dx <= radius; dx += 64) {
 				if (dx * dx + dz * dz > radius * radius) continue;
-				source.getNoiseBiome((x + dx) >> 2, qy, (z + dz) >> 2, sampler).unwrapKey()
+				resolver.getNoiseBiome((x + dx) >> 2, qy, (z + dz) >> 2).unwrapKey()
 					.ifPresent(key -> samples.merge(key.identifier(), 1, Integer::sum));
 			}
 		}

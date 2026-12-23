@@ -166,8 +166,8 @@ public final class EndGateways {
 			this.minY = ctx.heightAccessor().getMinY();
 			tops.defaultReturnValue(Integer.MIN_VALUE);
 			var source = ctx.generator().getBiomeSource();
-			var sampler = ctx.randomState().sampler();
-			this.biomes = new BiomeManager((qx, qy, qz) -> source.getNoiseBiome(qx, qy, qz, sampler), BiomeManager.obfuscateSeed(ctx.seed()));
+			var resolver = source.createUncachedResolver(ctx.randomState());
+			this.biomes = new BiomeManager((qx, qy, qz) -> resolver.getNoiseBiome(qx, qy, qz), BiomeManager.obfuscateSeed(ctx.seed()));
 			var placed = ctx.registryAccess().lookupOrThrow(Registries.PLACED_FEATURE);
 			int[] island = featureIndex(placed.getValue(Identifier.withDefaultNamespace("end_island_decorated")));
 			this.islandFeature = island == null ? null : placed.getValue(Identifier.withDefaultNamespace("end_island_decorated"));
@@ -296,7 +296,7 @@ public final class EndGateways {
 		}
 
 		private int noiseTop(int x, int z) {
-			return ctx.generator().getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, ctx.heightAccessor(), ctx.randomState()) - 1;
+			return ctx.generator().getFirstFreeHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, ctx.heightAccessor(), ctx.randomState()) - 1;
 		}
 
 		private static boolean covers(int[] list, int i, int x, int z) {
@@ -518,8 +518,9 @@ public final class EndGateways {
 			var holder = ctx.registryAccess().lookupOrThrow(Registries.STRUCTURE).getOrThrow(found.structure());
 			var structure = holder.value();
 			var start = structure.generate(holder, ctx.dimension(), ctx.registryAccess(), ctx.generator(), ctx.generator().getBiomeSource(),
-				ctx.randomState(), ctx.templates(), ctx.structureState().getLevelSeed(), found.chunk(), 0, ctx.heightAccessor(), structure.biomes()::contains);
-			if (!start.isValid() || PALETTES == null) {
+				ctx.randomState().createClimateSampler(net.minecraft.world.level.levelgen.densityfunction.SamplerContext.EMPTY_UNCACHED),
+				ctx.randomState(), ctx.templates(), ctx.structureState().getLevelSeed(), found.chunk(), ctx.heightAccessor(), structure.biomes()::contains);
+			if (start == null || PALETTES == null) {
 				return;
 			}
 			for (var piece : start.getPieces()) {

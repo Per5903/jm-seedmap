@@ -38,7 +38,7 @@ public final class HudPositionScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+	public void extractRenderState(GuiGraphicsExtractor g) {
 		int w = boxWidth(), h = boxHeight(), left = x(cfg, width, w), top = y(cfg, height, h);
 		g.fill(left, top, left + w, top + h, 0xB0000000);
 		g.centeredText(font, "SeedMap HUD", left + w / 2, top + h / 2 - 4, 0xFFFFCC55);

@@ -1,6 +1,5 @@
 package ru.per.jmseedmap.core;
 
-import java.lang.reflect.Field;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Random;
@@ -32,7 +31,6 @@ public final class SeedCheck {
 	public enum Verdict { UNKNOWN, OK, SUSPECT, WRONG }
 
 	private static final int SAMPLES = 256;
-	private static final @Nullable Field ZOOM_SEED = zoomSeedField();
 
 	private final Random random = new Random();
 	private Verdict verdict = Verdict.UNKNOWN;
@@ -41,27 +39,9 @@ public final class SeedCheck {
 	private @Nullable Boolean hashMatch;
 	private String contextId = "";
 
-	private static @Nullable Field zoomSeedField() {
-		try {
-			Field field = BiomeManager.class.getDeclaredField("biomeZoomSeed");
-			field.setAccessible(true);
-			return field;
-		} catch (ReflectiveOperationException | RuntimeException e) {
-			return null;
-		}
-	}
-
-	/** The hashed seed the server sent, if any (some servers send 0 to hide it). */
+	/** 26.4 exposes block biomes. Validate supplied seeds against the loaded world. */
 	public static OptionalLong serverHashedSeed(@Nullable ClientLevel level) {
-		if (level == null || ZOOM_SEED == null) {
-			return OptionalLong.empty();
-		}
-		try {
-			long hashed = ZOOM_SEED.getLong(level.getBiomeManager());
-			return hashed == 0 ? OptionalLong.empty() : OptionalLong.of(hashed);
-		} catch (IllegalAccessException e) {
-			return OptionalLong.empty();
-		}
+		return OptionalLong.empty();
 	}
 
 	public Verdict verdict() {
@@ -130,6 +110,8 @@ public final class SeedCheck {
 		int quartHeight = QuartPos.fromBlock(level.getHeight());
 		int matches = 0;
 		int total = 0;
+		var predictedBiomes = new BiomeManager(ctx.generator().getBiomeSource().createUncachedResolver(ctx.randomState()),
+			BiomeManager.obfuscateSeed(ctx.seed()));
 		for (int attempt = 0; attempt < SAMPLES * 2 && total < SAMPLES; attempt++) {
 			int cx = pcx + random.nextInt(radius * 2 + 1) - radius;
 			int cz = pcz + random.nextInt(radius * 2 + 1) - radius;
@@ -140,9 +122,8 @@ public final class SeedCheck {
 			int qx = QuartPos.fromSection(cx) + random.nextInt(4);
 			int qz = QuartPos.fromSection(cz) + random.nextInt(4);
 			int qy = minQuartY + random.nextInt(quartHeight);
-			Optional<ResourceKey<Biome>> actual = chunk.getNoiseBiome(qx, qy, qz).unwrapKey();
-			Optional<ResourceKey<Biome>> predicted = ctx.generator().getBiomeSource()
-				.getNoiseBiome(qx, qy, qz, ctx.randomState().sampler()).unwrapKey();
+			Optional<ResourceKey<Biome>> actual = chunk.getBiome(qx << 2, qy << 2, qz << 2).unwrapKey();
+			Optional<ResourceKey<Biome>> predicted = predictedBiomes.getBiome(qx << 2, qy << 2, qz << 2).unwrapKey();
 			if (actual.isEmpty() || predicted.isEmpty()) {
 				continue;
 			}

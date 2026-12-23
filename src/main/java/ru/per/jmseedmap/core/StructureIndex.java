@@ -651,7 +651,7 @@ public final class StructureIndex {
 				return Optional.empty();
 			}
 			var result = ctx.generator().getBiomeSource().findClosestBiome3d(origin, 6400, 32, 64,
-				holder -> holder.unwrapKey().map(k -> k.identifier().equals(biome)).orElse(false), ctx.randomState().sampler(), heights);
+				holder -> holder.unwrapKey().map(k -> k.identifier().equals(biome)).orElse(false), ctx.randomState(), heights);
 			return Optional.ofNullable(result).map(com.mojang.datafixers.util.Pair::getFirst);
 		}, search);
 	}

@@ -8,7 +8,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
@@ -182,7 +182,7 @@ public final class XaeroWorldMapBackend implements MapBackend {
 				// World Map reads V from bottom to top. Keep shared item textures upright for other renderers.
 				graphics.blit(StructureStyles.icon(element.displayId(), seedMap.isDimmed(element)), -size / 2, -size / 2,
 					0, size, size, size, size, 0, size,
-					RenderPipelines.GUI_TEXTURED);
+					GuiPipeline.TEXTURED.pipeline());
 				pose.popPose();
 				SeedMapConfig config = SeedMapConfig.get();
 				Integer count = context.counts.get(element.key());
@@ -502,7 +502,7 @@ public final class XaeroWorldMapBackend implements MapBackend {
 					// One texture pixel per biome cell, stretched over the 512 blocks of the tile.
 					float scale = (float) info.scale * (512f / size);
 					pose.scale(scale, scale, 1.0f);
-					graphics.blit(element.texture(), 0, 0, 0, 0, size, size, size, RenderPipelines.GUI_TEXTURED);
+					graphics.blit(element.texture(), 0, 0, 0, 0, size, size, size, GuiPipeline.TEXTURED.pipeline());
 				}
 			} catch (Throwable t) {
 				fail("biome tile", t);

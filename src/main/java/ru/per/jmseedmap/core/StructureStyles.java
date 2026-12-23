@@ -9,7 +9,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
@@ -300,7 +299,9 @@ public final class StructureStyles {
 		if (dimmed) {
 			fade(image, item ? 65 : 45);
 		}
-		Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, image));
+		try (image) {
+			ru.per.jmseedmap.map.TileTexture.register(id, image);
+		}
 		return id;
 	}
 

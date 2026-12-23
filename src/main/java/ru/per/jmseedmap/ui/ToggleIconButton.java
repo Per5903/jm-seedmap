@@ -4,7 +4,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -26,12 +26,12 @@ public final class ToggleIconButton extends Button {
 	}
 
 	@Override
-	protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+	protected void extractContents(GuiGraphicsExtractor graphics) {
 		extractDefaultSprite(graphics);
 		boolean on = state.getAsBoolean();
 		int start = getX() + 4;
 		if (icon != null) {
-			graphics.blit(RenderPipelines.GUI_TEXTURED, icon.apply(on), start, getY() + 2, 0, 0, 16, 16, 16, 16, 16, 16);
+			graphics.blit(GuiPipeline.TEXTURED, icon.apply(on), start, getY() + 2, 0, 0, 16, 16, 16, 16, 16, 16);
 			start += 20;
 		}
 		int left = getRight() - INDICATOR - 4;
