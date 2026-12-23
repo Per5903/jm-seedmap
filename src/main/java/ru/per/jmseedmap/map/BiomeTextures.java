@@ -76,7 +76,8 @@ public final class BiomeTextures {
 		int[] colors = colors(tile, mask, opacity);
 		for (int z = 0; z < size; z++) {
 			for (int x = 0; x < size; x++) {
-				image.setPixel(x, z, colors[z * size + x]);
+				// Xaero maps the first texture row to the south edge of this quad.
+				image.setPixel(x, size - 1 - z, colors[z * size + x]);
 			}
 		}
 	}

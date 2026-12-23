@@ -162,6 +162,12 @@ public final class SeedMapCommands {
 				return 1;
 			}))
 			.then(literal("farm")
+				.then(literal("skip").executes(ctx -> {
+					var farm = SeedMap.get().farm;
+					if (!farm.active() || farm.isSearching()) return 0;
+					farm.skip();
+					return 1;
+				}))
 				.then(literal("stop").executes(ctx -> {
 					SeedMap.get().farm.stop(true);
 					return 1;

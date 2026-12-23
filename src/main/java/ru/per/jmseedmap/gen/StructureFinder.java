@@ -168,8 +168,10 @@ public final class StructureFinder {
 				ctx.heightAccessor(),
 				structure.biomes()::contains
 			);
-			return structure.findValidGenerationPoint(context)
-				.map(stub -> new FoundStructure(ctx.dimension(), key.get(), chunk, stub.position(), null));
+			synchronized (ctx.templates()) {
+				return structure.findValidGenerationPoint(context)
+					.map(stub -> new FoundStructure(ctx.dimension(), key.get(), chunk, stub.position(), null));
+			}
 		}
 		StructureStart start = structure.generate(
 			holder,

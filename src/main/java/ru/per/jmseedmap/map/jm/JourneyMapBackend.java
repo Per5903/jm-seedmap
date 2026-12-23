@@ -32,6 +32,7 @@ import ru.per.jmseedmap.core.StructureStyles;
 import ru.per.jmseedmap.core.WorldData;
 import ru.per.jmseedmap.gen.FoundStructure;
 import ru.per.jmseedmap.map.MapBackend;
+import ru.per.jmseedmap.map.MarkerClusters;
 
 /**
  * JourneyMap: structures are {@link MarkerOverlay}s (not waypoints), pins are waypoints in their own
@@ -82,8 +83,8 @@ public final class JourneyMapBackend implements MapBackend {
 			shownRevision = seedMap.revision();
 		}
 
-		Map<String, FoundStructure> wanted = new HashMap<>();
-		collect(seedMap, Context.UI.Fullscreen, wanted);
+		Map<String, Visible> wanted = new HashMap<>();
+		if (config.showOnWorldMap) collect(seedMap, Context.UI.Fullscreen, wanted);
 		if (config.showOnMinimap) {
 			collect(seedMap, Context.UI.Minimap, wanted);
 		}
@@ -96,7 +97,7 @@ public final class JourneyMapBackend implements MapBackend {
 				it.remove();
 			}
 		}
-		for (Map.Entry<String, FoundStructure> entry : wanted.entrySet()) {
+		for (Map.Entry<String, Visible> entry : wanted.entrySet()) {
 			if (!shown.containsKey(entry.getKey())) {
 				MarkerOverlay overlay = createOverlay(seedMap, entry.getValue());
 				if (overlay != null) {
@@ -106,43 +107,75 @@ public final class JourneyMapBackend implements MapBackend {
 		}
 	}
 
-	private void collect(SeedMap seedMap, Context.UI ui, Map<String, FoundStructure> wanted) {
+	@Override
+	public ru.per.jmseedmap.map.@Nullable RouteLayer viewport(String screenType) {
+		if (!screenType.equals("journeymap.client.ui.fullscreen.Fullscreen")) return null;
+		UIState state = api.getUIState(Context.UI.Fullscreen);
+		if (state == null || !state.active || state.blockBounds == null || state.dimension == null) return null;
+		AABB b = state.blockBounds;
+		return new ru.per.jmseedmap.map.RouteLayer(state.dimension, b.minX, b.minZ, b.maxX, b.maxZ);
+	}
+
+	@Override
+	public void drawRoute(String screenType, net.minecraft.client.gui.GuiGraphicsExtractor g) {
+		if (!SeedMapConfig.get().showOnWorldMap || !screenType.equals("journeymap.client.ui.fullscreen.Fullscreen")) return;
+		UIState state = api.getUIState(Context.UI.Fullscreen);
+		if (state == null || !state.active || state.blockBounds == null || state.dimension == null) return;
+		AABB b = state.blockBounds;
+		// JourneyMap draws its toolbars inside the map viewport.
+		int margin = Math.min(28, g.guiHeight() / 4);
+		g.enableScissor(24, margin, g.guiWidth() - 3, g.guiHeight() - margin);
+		try {
+			new ru.per.jmseedmap.map.RouteLayer(state.dimension, b.minX, b.minZ, b.maxX, b.maxZ).draw(g);
+		} finally {
+			g.disableScissor();
+		}
+	}
+
+	private record Visible(FoundStructure structure, int count, Context.UI ui) {}
+
+	private void collect(SeedMap seedMap, Context.UI ui, Map<String, Visible> wanted) {
 		UIState state = api.getUIState(ui);
 		if (state == null || !state.active || state.blockBounds == null || state.dimension == null) {
 			return;
 		}
 		AABB b = state.blockBounds;
 		seedMap.index.requestView("jm_" + ui.name(), state.dimension, b.minX, b.minZ, b.maxX, b.maxZ);
-		for (FoundStructure s : seedMap.index.query(state.dimension, b.minX - 64, b.minZ - 64, b.maxX + 64, b.maxZ + 64)) {
-			if (!seedMap.isHidden(s)) {
-				wanted.put(s.key(), s);
-			}
+		var structures = seedMap.index.query(state.dimension, b.minX - 64, b.minZ - 64, b.maxX + 64, b.maxZ + 64);
+		double scale = ui == Context.UI.Minimap ? 1 : Minecraft.getInstance().getWindow().getWidth() / Math.max(1, b.maxX - b.minX);
+		for (var marker : MarkerClusters.collect(seedMap, structures, scale, (b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2)) {
+			wanted.put(ui.name() + "|" + marker.structure().key() + "|" + marker.count(),
+				new Visible(marker.structure(), marker.count(), ui));
 		}
 	}
 
-	private @Nullable MarkerOverlay createOverlay(SeedMap seedMap, FoundStructure structure) {
+	private @Nullable MarkerOverlay createOverlay(SeedMap seedMap, Visible visible) {
+		FoundStructure structure = visible.structure();
 		SeedMapConfig config = SeedMapConfig.get();
 		String id = structure.displayId();
-		String name = StructureStyles.displayName(id);
+		String name = seedMap.markerName(structure);
 		BlockPos pos = structure.pos();
 		boolean dimmed = seedMap.isDimmed(structure);
+		int side = visible.ui() == Context.UI.Minimap ? config.minimapSize(id, 22) : config.markerSize(id, 22);
 		MapImage icon = new MapImage(StructureStyles.icon(id, dimmed), StructureStyles.ICON_SIZE, StructureStyles.ICON_SIZE)
-			.setDisplayWidth(18)
-			.setDisplayHeight(18)
+			.setDisplayWidth(side)
+			.setDisplayHeight(side)
 			.centerAnchors();
 		MarkerOverlay overlay = new MarkerOverlay(SeedMapClient.MOD_ID, pos, icon);
 		overlay.setDimension(structure.dimension())
 			.setTitle(name + "\n" + pos.getX() + ", " + pos.getZ() + (seedMap.isVisited(structure) ? "\n" + I18n.get("jm_seedmap.label.visited") : ""))
-			.setLabel(config.showLabels ? name : "")
+			.setLabel(visible.count() > 1 ? "×" + visible.count() : config.showLabels ? name : "")
 			.setOverlayGroupName("SeedMap")
 			.setDisplayOrder(1000)
 			.setOverlayListener(new MarkerListener(structure));
-		if (!config.showOnMinimap) {
+		if (visible.ui() == Context.UI.Minimap) {
+			overlay.setActiveUIs(Context.UI.Minimap);
+		} else {
 			overlay.setActiveUIs(Context.UI.Fullscreen, Context.UI.Webmap);
 		}
 		overlay.getTextProperties()
-			.setMinZoom(1024)
-			.setOffsetY(14)
+			.setMinZoom(visible.count() > 1 ? 0 : 1024)
+			.setOffsetY(side / 2 + 3)
 			.setBackgroundOpacity(0.5f)
 			.setOpacity(dimmed ? 0.5f : 1f);
 		try {
@@ -174,6 +207,7 @@ public final class JourneyMapBackend implements MapBackend {
 			menu.addMenuItem(I18n.get(pinned ? "jm_seedmap.menu.unpin" : "jm_seedmap.menu.pin", name),
 				clicked -> seedMap.setPinned(structure, !pinned));
 			menu.addMenuItem(I18n.get("jm_seedmap.menu.target"), clicked -> seedMap.setTarget(structure));
+			menu.addMenuItem(I18n.get(seedMap.draftAction(structure)), clicked -> seedMap.toggleDraft(structure));
 			boolean visited = seedMap.isVisited(structure);
 			menu.addMenuItem(I18n.get(visited ? "jm_seedmap.menu.unvisit" : "jm_seedmap.menu.visit"),
 				clicked -> seedMap.setVisited(structure, !visited));
@@ -195,7 +229,7 @@ public final class JourneyMapBackend implements MapBackend {
 		shownPins = seedMap.pinsRevision();
 		shownPinsVisible = visible;
 		api.removeAllWaypoints(SeedMapClient.MOD_ID);
-		if (!visible || seedMap.pins().isEmpty()) {
+		if (!visible || seedMap.mapPins().isEmpty()) {
 			return;
 		}
 		if (group == null) {
@@ -203,7 +237,7 @@ public final class JourneyMapBackend implements MapBackend {
 			group.setPersistent(false);
 			api.addWaypointGroup(group);
 		}
-		for (WorldData.Pin pin : seedMap.pins()) {
+		for (WorldData.Pin pin : seedMap.mapPins()) {
 			// Not persisted by JourneyMap: the pin list in config/jm_seedmap is the source of truth.
 			Waypoint waypoint = WaypointFactory.createWaypoint(SeedMapClient.MOD_ID, pin.pos(), pin.name(), pin.dimensionKey(), false);
 			waypoint.setColor(pin.color());

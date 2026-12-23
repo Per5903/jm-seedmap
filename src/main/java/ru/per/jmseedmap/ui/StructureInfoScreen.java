@@ -3,7 +3,6 @@ package ru.per.jmseedmap.ui;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.options.OptionsSubScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -16,13 +15,13 @@ import ru.per.jmseedmap.gen.FoundStructure;
 /**
  * One structure: where it is, what is inside ({@link StructureDetails}, filled in when ready) and what to do with it.
  */
-public final class StructureInfoScreen extends OptionsSubScreen {
+public final class StructureInfoScreen extends SeedScreen {
 	private final FoundStructure structure;
 	private int detailsVersion = -1;
 	private boolean detailsShown;
 
 	public StructureInfoScreen(@Nullable Screen parent, FoundStructure structure) {
-		super(parent, Minecraft.getInstance().options, Component.literal(StructureStyles.displayName(structure.displayId())));
+		super(parent, Minecraft.getInstance().options, Component.literal(SeedMap.get().markerName(structure)));
 		this.structure = structure;
 	}
 
@@ -54,12 +53,11 @@ public final class StructureInfoScreen extends OptionsSubScreen {
 		StructureDetails.Details details = seedMap.details.get(structure);
 		detailsShown = details != null;
 		list.addSmall(
-			Button.builder(Component.translatable("jm_seedmap.menu.target"), b -> {
+			Button.builder(Component.translatable("jm_seedmap.info.navigate"), b -> {
 				seedMap.setTarget(structure);
 				onClose();
 			}).build(),
-			Button.builder(Component.translatable(seedMap.isPinned(structure) ? "jm_seedmap.menu.unpin" : "jm_seedmap.menu.pin",
-				StructureStyles.displayName(structure.displayId())), b -> {
+			Button.builder(Component.translatable(seedMap.isPinned(structure) ? "jm_seedmap.info.unpin" : "jm_seedmap.info.pin"), b -> {
 				seedMap.setPinned(structure, !seedMap.isPinned(structure));
 				rebuildWidgets();
 			}).build());
@@ -70,6 +68,15 @@ public final class StructureInfoScreen extends OptionsSubScreen {
 			}).build(),
 			Button.builder(Component.translatable("jm_seedmap.menu.copy"),
 				b -> mc.keyboardHandler.setClipboard(pos.getX() + " " + pos.getY() + " " + pos.getZ())).build());
+		var draft = Button.builder(Component.translatable(seedMap.draftAction(structure)), b -> {
+			seedMap.toggleDraft(structure);
+			rebuildWidgets();
+		}).build();
+		draft.active = !seedMap.isVisited(structure) || seedMap.draftAction(structure).endsWith(".remove");
+		list.addSmall(draft, Button.builder(Component.translatable("jm_seedmap.trip"), b ->
+			mc.gui.setScreen(new ExpeditionScreen(this))).build());
+		if (structure.dimension() == net.minecraft.world.level.Level.OVERWORLD || structure.dimension() == net.minecraft.world.level.Level.NETHER)
+			list.addBig(NetherScreen.to(this, pos.getX(), pos.getY(), pos.getZ(), structure.dimension() == net.minecraft.world.level.Level.NETHER));
 		if (details != null && details.portalRoom() != null) {
 			var room = details.portalRoom();
 			list.addSmall(
@@ -94,9 +101,14 @@ public final class StructureInfoScreen extends OptionsSubScreen {
 
 	/** A full-width read-only line. */
 	private static Button line(Component text) {
-		Button button = Button.builder(text, b -> { }).width(310).build();
+		Button button = new Button(0, 0, 310, 20, text, b -> { }, b -> b.get()) {
+			@Override
+			protected void extractContents(net.minecraft.client.gui.GuiGraphicsExtractor g, int mx, int my, float delta) {
+				FitText.draw(g, getMessage(), getX() + 7, getY(), getWidth() - 14, 0xFFFFFFFF, false);
+			}
+		};
 		button.active = false;
-		button.setTooltip(net.minecraft.client.gui.components.Tooltip.create(text));
+		if (Minecraft.getInstance().font.width(text) > 296) button.setTooltip(net.minecraft.client.gui.components.Tooltip.create(text));
 		return button;
 	}
 

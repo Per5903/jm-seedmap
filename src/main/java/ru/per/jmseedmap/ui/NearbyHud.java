@@ -25,8 +25,8 @@ import ru.per.jmseedmap.gen.FoundStructure;
  * the player. Only types that are shown on the map are listed; the navigation target is always on top.
  */
 public final class NearbyHud implements HudElement {
-	private static final int ICON = 12;
-	private static final int ROW = 13;
+	private static final int ICON = 16;
+	private static final int ROW = 18;
 
 	private record Entry(Identifier icon, String name, double x, double z, boolean dimmed, boolean target) {
 	}
@@ -42,7 +42,18 @@ public final class NearbyHud implements HudElement {
 		SeedMapConfig config = SeedMapConfig.get();
 		LocalPlayer player = mc.player;
 		header = Component.empty();
-		if (seedMap.farm.active() && player != null && mc.level != null) {
+		if (player != null && seedMap.navigation() != null && seedMap.navigation().key().startsWith("travel|")) {
+			var gate = seedMap.navigation();
+			boolean planned = gate.key().startsWith("travel|plan|");
+			if (planned && config.compass && !config.hudEnabled) {
+				entries = List.of();
+				return;
+			}
+			header = Component.translatable("jm_seedmap.travel.via");
+			entries = List.of(new Entry(StructureStyles.itemIcon(gate.structure()), planned ? gate.x() + " " + gate.z() : gate.name(), gate.x()+0.5, gate.z()+0.5, false, true));
+			return;
+		}
+		if (player != null && mc.level != null && seedMap.farm.activeIn(mc.level.dimension())) {
 			updateFarm(seedMap, player);
 			return;
 		}
@@ -56,23 +67,23 @@ public final class NearbyHud implements HudElement {
 		double px = player.getX();
 		double pz = player.getZ();
 		List<Entry> out = new ArrayList<>();
-		WorldData.Pin target = seedMap.world() == null ? null : seedMap.world().target();
+		WorldData.Pin target = seedMap.navigation();
 		if (target != null && target.dimensionKey().equals(dim)) {
 			String id = target.structure().startsWith("biome:") ? "minecraft:biome" : target.structure();
-			out.add(new Entry(StructureStyles.icon(id), target.name(), target.x() + 0.5, target.z() + 0.5, false, true));
+			out.add(new Entry(StructureStyles.itemIcon(id), target.name(), target.x() + 0.5, target.z() + 0.5, false, true));
 		}
 		if (config.enabled) {
 			seedMap.index.requestView("hud", dim, px - r, pz - r, px + r, pz + r);
 			List<FoundStructure> found = new ArrayList<>();
 			for (FoundStructure s : seedMap.index.query(dim, px - r, pz - r, px + r, pz + r)) {
-				if (!seedMap.isHidden(s) && s.distanceSqr(px, pz) <= r * r) {
+				if ((target == null || !target.key().equals(s.key())) && !seedMap.isHidden(s) && s.distanceSqr(px, pz) <= r * r) {
 					found.add(s);
 				}
 			}
 			found.sort(Comparator.comparingDouble(s -> s.distanceSqr(px, pz)));
 			for (FoundStructure s : found.subList(0, Math.min(found.size(), config.hudCount))) {
 				boolean dimmed = seedMap.isDimmed(s);
-				out.add(new Entry(StructureStyles.icon(s.displayId(), dimmed), StructureStyles.displayName(s.displayId()),
+				out.add(new Entry(StructureStyles.itemIcon(s.displayId(), dimmed), StructureStyles.displayName(s.displayId()),
 					s.pos().getX() + 0.5, s.pos().getZ() + 0.5, dimmed, false));
 			}
 		}
@@ -87,26 +98,23 @@ public final class NearbyHud implements HudElement {
 		}
 	}
 
-	/** Farm mode: the route's target and next pins, nearest first, under a title with the progress. */
+	/** Farm mode: the target and next pins in route order, under a title with the progress. */
 	private void updateFarm(SeedMap seedMap, LocalPlayer player) {
 		var farm = seedMap.farm;
-		header = Component.translatable("jm_seedmap.hud.farm", farm.group() == null ? "" : farm.group().displayName(), farm.visitedCount());
+		header = farm.isExpedition() ? Component.translatable("jm_seedmap.trip.progress", farm.visitedCount(), farm.count(), farm.distanceLeft(player.getX(), player.getZ()))
+			: Component.translatable("jm_seedmap.hud.farm", farm.group() == null ? "" : farm.group().displayName(), farm.visitedCount());
 		List<Entry> out = new ArrayList<>();
-		WorldData.Pin target = seedMap.world() == null ? null : seedMap.world().target();
+		WorldData.Pin target = seedMap.navigation();
 		if (target != null && target.dimensionKey().equals(player.level().dimension())) {
-			out.add(new Entry(StructureStyles.icon(target.structure()), target.name(), target.x() + 0.5, target.z() + 0.5, false, true));
+			out.add(new Entry(StructureStyles.itemIcon(target.structure()), target.name(), target.x() + 0.5, target.z() + 0.5, false, true));
 		}
 		List<WorldData.Pin> pins = new ArrayList<>(farm.pins());
-		pins.sort(Comparator.comparingDouble(p -> {
-			double dx = p.x() + 0.5 - player.getX();
-			double dz = p.z() + 0.5 - player.getZ();
-			return dx * dx + dz * dz;
-		}));
 		for (WorldData.Pin pin : pins) {
+			if (farm.isExpedition() && out.size() >= 3) break;
 			if (target != null && pin.key().equals(target.key())) {
 				continue;
 			}
-			out.add(new Entry(StructureStyles.icon(pin.structure()), pin.name(), pin.x() + 0.5, pin.z() + 0.5, false, false));
+			out.add(new Entry(StructureStyles.itemIcon(pin.structure()), pin.name(), pin.x() + 0.5, pin.z() + 0.5, false, false));
 		}
 		entries = out;
 		emptyReason = Component.translatable(farm.isSearching() ? "jm_seedmap.hud.farm_searching" : "jm_seedmap.hud.empty_loading");
@@ -115,21 +123,28 @@ public final class NearbyHud implements HudElement {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker delta) {
 		Minecraft mc = Minecraft.getInstance();
+		if (!mc.debugEntries.isOverlayVisible()) TargetCompass.draw(graphics, mc);
 		List<Entry> list = entries;
 		LocalPlayer player = mc.player;
 		// Only the real F3 screen hides the list: debug lines pinned to the screen (26.x) must not.
 		boolean farm = !header.getString().isEmpty();
-		if ((!SeedMapConfig.get().hudEnabled && !farm) || player == null || mc.debugEntries.isOverlayVisible()) {
+		if ((!SeedMapConfig.get().hudEnabled && !farm) || player == null || mc.gui.screen() instanceof SeedScreen || mc.debugEntries.isOverlayVisible()) {
 			return;
+		}
+		SeedMapConfig cfg = SeedMapConfig.get();
+		if (mc.gui.screen() instanceof HudPositionScreen || mc.gui.screen() instanceof net.minecraft.client.gui.screens.ChatScreen) return;
+		if (cfg.hudTargetOnly) {
+			if (list.isEmpty() || !list.getFirst().target()) return;
+			list = list.subList(0, 1);
 		}
 		Font font = mc.font;
 		if (list.isEmpty()) {
 			Component text = farm ? header.copy().append(" · ").append(emptyReason) : Component.literal("SeedMap: ").append(emptyReason);
-			int w = font.width(text) + 6;
-			int x = SeedMapConfig.get().hudCorner.name().endsWith("LEFT") ? 4 : graphics.guiWidth() - w - 4;
-			int y = SeedMapConfig.get().hudCorner.name().startsWith("TOP") ? 4 : graphics.guiHeight() / 2 - 6;
-			graphics.fill(x, y, x + w, y + 12, 0x80000000);
-			graphics.text(font, text, x + 3, y + 2, 0xFFAAAAAA);
+			int w = Math.min(graphics.guiWidth()-4, font.width(text) + 6);
+			int x = HudPositionScreen.x(cfg, graphics.guiWidth(), w);
+			int y = HudPositionScreen.y(cfg, graphics.guiHeight(), 12);
+			graphics.fill(x, y, x + w, y + 12, background(cfg));
+			FitText.draw(graphics, text, x + 3, y - 4, w - 6, 0xFFAAAAAA, false);
 			return;
 		}
 		float partial = delta.getGameTimeDeltaPartialTick(true);
@@ -142,9 +157,10 @@ public final class NearbyHud implements HudElement {
 		int nameWidth = 0;
 		int distWidth = 0;
 		for (Entry e : list) {
-			String name = font.plainSubstrByWidth(e.name(), 110);
-			if (name.length() < e.name().length()) {
-				name = font.plainSubstrByWidth(e.name(), 104) + "…";
+			String raw = e.target() && e.name().startsWith("→ ") ? e.name().substring(2) : e.name();
+			String name = font.plainSubstrByWidth(raw, 110);
+			if (name.length() < raw.length()) {
+				name = font.plainSubstrByWidth(raw, 103) + "…";
 			}
 			double dx = e.x() - px;
 			double dz = e.z() - pz;
@@ -154,44 +170,50 @@ public final class NearbyHud implements HudElement {
 			nameWidth = Math.max(nameWidth, font.width(name));
 			distWidth = Math.max(distWidth, font.width(dist));
 		}
-		int titleHeight = farm ? 12 : 0;
-		int width = Math.max(2 + ICON + 3 + nameWidth + 6 + distWidth + 3 + 9 + 2, farm ? font.width(header) + 8 : 0);
-		int height = list.size() * ROW + 2 + titleHeight;
+		Component title = farm ? header : Component.translatable("jm_seedmap.hud.nearby", SeedMapConfig.get().hudRadius);
+		boolean compact = SeedScreen.compact();
+		int titleHeight = (compact && !farm) || cfg.hudTargetOnly ? 0 : 16;
+		int width = Math.max(5 + ICON + 4 + nameWidth + 9 + distWidth + 5 + 9 + 5, titleHeight == 0 ? 0 : font.width(title) + 12);
 		int sw = graphics.guiWidth();
 		int sh = graphics.guiHeight();
-		SeedMapConfig.HudCorner corner = SeedMapConfig.get().hudCorner;
-		int x = switch (corner) {
-			case TOP_LEFT, MIDDLE_LEFT -> 4;
-			case TOP_RIGHT, MIDDLE_RIGHT -> sw - width - 4;
-		};
-		int y = switch (corner) {
-			case TOP_LEFT, TOP_RIGHT -> 4;
-			case MIDDLE_LEFT, MIDDLE_RIGHT -> (sh - height) / 2;
-		};
-		graphics.fill(x, y, x + width, y + height, 0x80000000);
-		if (farm) {
-			graphics.fill(x, y, x + width, y + titleHeight, 0xA0205060);
-			graphics.text(font, header, x + 4, y + 2, 0xFF7FE7FF);
+		float scale = Math.min(cfg.hudScale / 100f, (sw - 4f) / width);
+		int rows = Math.min(list.size(), Math.max(1, ((int) ((sh - 44) / scale) - titleHeight - 4) / ROW));
+		int height = rows * ROW + 4 + titleHeight;
+		int x = HudPositionScreen.x(cfg, sw, Math.round(width * scale));
+		int y = HudPositionScreen.y(cfg, sh, Math.round(height * scale));
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(x, y);
+		graphics.pose().scale(scale);
+		x = y = 0;
+		graphics.fill(x, y, width, height, background(cfg));
+		if (titleHeight > 0) {
+			graphics.fill(x, y, x + width, y + titleHeight, background(cfg) | 0x333333);
+			graphics.text(font, title, x + 5, y + 4, 0xFFFFFFFF);
 		}
-		int size = StructureStyles.ICON_SIZE;
-		for (int i = 0; i < list.size(); i++) {
+		int size = ICON;
+		for (int i = 0; i < rows; i++) {
 			Entry e = list.get(i);
-			int rowY = y + titleHeight + 1 + i * ROW;
-			graphics.blit(RenderPipelines.GUI_TEXTURED, e.icon(), x + 2, rowY, 0, 0, ICON, ICON, size, size, size, size);
-			int color = e.target() ? 0xFF55FFFF : e.dimmed() ? 0xFFAAAAAA : 0xFFFFFFFF;
-			int textY = rowY + 2;
-			graphics.text(font, names.get(i), x + 2 + ICON + 3, textY, color);
+			int rowY = y + titleHeight + 2 + i * ROW;
+			graphics.blit(RenderPipelines.GUI_TEXTURED, e.icon(), x + 5, rowY + 1, 0, 0, ICON, ICON, size, size, size, size);
+			int color = e.target() ? 0xFFFFCC55 : e.dimmed() ? 0xFFAAAAAA : 0xFFFFFFFF;
+			int textY = rowY + 5;
+			graphics.text(font, names.get(i), x + 5 + ICON + 4, textY, color);
 			String dist = distances.get(i);
-			int arrowX = x + width - 2 - 9;
-			graphics.text(font, dist, arrowX - 3 - font.width(dist), textY, 0xFFDDDDDD);
+			int arrowX = x + width - 14;
+			graphics.text(font, dist, arrowX - 5 - font.width(dist), textY, e.target() ? 0xFFFFCC55 : 0xFFEEEEEE);
 			// Bearing of the structure relative to where the player looks: 0 = straight ahead, clockwise.
 			double bearing = Math.toDegrees(Math.atan2(e.x() - px, -(e.z() - pz)));
 			double relative = Math.toRadians(bearing - (yaw + 180.0));
 			graphics.pose().pushMatrix();
 			graphics.pose().translate(arrowX + 4.5f, textY + 4f);
 			graphics.pose().rotate((float) relative);
-			graphics.text(font, "↑", -font.width("↑") / 2, -4, e.target() ? 0xFF55FFFF : 0xFFFFDD55);
+			graphics.text(font, "↑", -font.width("↑") / 2, -4, e.target() ? 0xFFFFCC55 : 0xFFFFFFFF);
 			graphics.pose().popMatrix();
 		}
+		graphics.pose().popMatrix();
+	}
+
+	private static int background(SeedMapConfig cfg) {
+		return (cfg.hudOpacity * 255 / 100) << 24;
 	}
 }

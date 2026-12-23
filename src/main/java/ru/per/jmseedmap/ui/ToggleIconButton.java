@@ -7,20 +7,19 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import ru.per.jmseedmap.core.StructureStyles;
 
 /**
- * A structure type switch: badge on the left (grey while off), the name in the middle (scrolls if it is long) and
- * the state on the right as a green check or a red cross, so the state stays visible whatever the name length.
+ * A structure type switch: badge on the left (grey while off), the name in the middle and
+ * the state on the right as a small switch, so the state stays visible whatever the name length.
  */
 public final class ToggleIconButton extends Button {
-	private static final int INDICATOR = 14;
+	private static final int INDICATOR = 16;
 
-	private final Function<Boolean, Identifier> icon;
+	private final @org.jspecify.annotations.Nullable Function<Boolean, Identifier> icon;
 	private final BooleanSupplier state;
 
 	/** @param icon badge for "on" (true) or "off" (false) */
-	public ToggleIconButton(Function<Boolean, Identifier> icon, int width, Component name, BooleanSupplier state, OnPress onPress) {
+	public ToggleIconButton(@org.jspecify.annotations.Nullable Function<Boolean, Identifier> icon, int width, Component name, BooleanSupplier state, OnPress onPress) {
 		super(0, 0, width, DEFAULT_HEIGHT, name, onPress, DEFAULT_NARRATION);
 		this.icon = icon;
 		this.state = state;
@@ -30,18 +29,21 @@ public final class ToggleIconButton extends Button {
 	protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
 		extractDefaultSprite(graphics);
 		boolean on = state.getAsBoolean();
-		int size = StructureStyles.ICON_SIZE;
-		graphics.blit(RenderPipelines.GUI_TEXTURED, icon.apply(on), getX() + 3, getY() + 2, 0, 0, 16, 16, size, size, size, size);
+		int start = getX() + 4;
+		if (icon != null) {
+			graphics.blit(RenderPipelines.GUI_TEXTURED, icon.apply(on), start, getY() + 2, 0, 0, 16, 16, 16, 16, 16, 16);
+			start += 20;
+		}
+		int left = getRight() - INDICATOR - 4;
+		int top = getY() + 6;
+		graphics.fill(left, top, left + INDICATOR, top + 8, on ? 0xFF458043 : 0xFF595959);
+		int knob = left + (on ? 9 : 1);
+		graphics.fill(knob, top + 1, knob + 6, top + 7, on ? 0xFFFFFFFF : 0xFFB0B0B0);
+		FitText.draw(graphics, getMessage(), start, getY(), left - start - 3, on ? 0xFFFFFFFF : 0xFFAAAAAA, false);
+	}
 
-		int boxRight = getX() + getWidth() - 3;
-		int boxLeft = boxRight - INDICATOR;
-		int boxTop = getY() + 3;
-		graphics.fill(boxLeft, boxTop, boxRight, boxTop + INDICATOR, on ? 0xFF2E7D32 : 0xFF8E2424);
-		String mark = on ? "✔" : "✖";
-		var font = net.minecraft.client.Minecraft.getInstance().font;
-		graphics.text(font, mark, boxLeft + (INDICATOR - font.width(mark)) / 2 + 1, boxTop + 3, 0xFFFFFFFF);
-
-		var text = graphics.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE);
-		text.acceptScrollingWithDefaultCenter(getMessage(), getX() + 21, boxLeft - 3, getY(), getY() + getHeight());
+	@Override
+	protected net.minecraft.network.chat.MutableComponent createNarrationMessage() {
+		return super.createNarrationMessage().append(" ").append(Component.translatable(state.getAsBoolean() ? "options.on" : "options.off"));
 	}
 }

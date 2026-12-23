@@ -51,7 +51,10 @@ import ru.per.jmseedmap.gen.GenContext;
  * Assembling a big structure takes up to a few hundred milliseconds, so it happens on demand in the background.
  */
 public final class StructureDetails {
-	public record Details(List<Component> lines, @Nullable BlockPos portalRoom) {
+	public record Details(List<Component> lines, @Nullable BlockPos portalRoom, @Nullable BlockPos frame, Map<Survey.Feature, Integer> counts) {
+		Details(List<Component> lines, @Nullable BlockPos portalRoom) {
+			this(lines, portalRoom, null, Map.of());
+		}
 	}
 
 	private static final int MAX_CACHED = 2000;
@@ -65,7 +68,7 @@ public final class StructureDetails {
 	private final Map<String, CompletableFuture<Details>> cache = new ConcurrentHashMap<>();
 	/** Block counts per template, shared by all structures. */
 	private final Map<String, TemplateCounts> templateCounts = new ConcurrentHashMap<>();
-	private volatile int version;
+	private final java.util.concurrent.atomic.AtomicInteger version = new java.util.concurrent.atomic.AtomicInteger();
 
 	/** @param index where to compute in the background; null if only {@link #compute} is used */
 	public StructureDetails(@Nullable StructureIndex index) {
@@ -74,7 +77,7 @@ public final class StructureDetails {
 
 	/** Increases whenever new details are ready. */
 	public int version() {
-		return version;
+		return version.get();
 	}
 
 	/** The details if they are ready; otherwise starts computing them and returns null. */
@@ -97,18 +100,56 @@ public final class StructureDetails {
 					SeedMapClient.LOGGER.warn("Could not assemble {} for details", structure, t);
 					future.complete(new Details(List.of(Component.translatable("jm_seedmap.details.error")), null));
 				}
-				version++;
+				version.incrementAndGet();
 			});
 			return future;
 		});
 	}
 
+	/** Search runs off the render thread. Reuse completed previews without waiting for another worker. */
+	Details inspect(GenContext ctx, FoundStructure structure) {
+		var future = cache.get(structure.key());
+		if (future != null && future.isDone() && !future.isCompletedExceptionally()) return future.join();
+		var result = compute(ctx, structure);
+		if (cache.size() < MAX_CACHED && index != null && index.context(structure.dimension()) == ctx)
+			cache.putIfAbsent(structure.key(), CompletableFuture.completedFuture(result));
+		return result;
+	}
+
 	public void reset() {
 		cache.clear();
-		version++;
+		templateCounts.clear();
+		version.incrementAndGet();
+	}
+
+	private static StructureStart generate(GenContext ctx, FoundStructure found) {
+		Holder<Structure> holder = ctx.registryAccess().lookupOrThrow(Registries.STRUCTURE).getOrThrow(found.structure());
+		Structure structure = holder.value();
+		return structure.generate(holder, ctx.dimension(), ctx.registryAccess(), ctx.generator(), ctx.generator().getBiomeSource(),
+			ctx.randomState(), ctx.templates(), ctx.structureState().getLevelSeed(), found.chunk(), 0, ctx.heightAccessor(), structure.biomes()::contains);
+	}
+
+	static boolean hasSmith(GenContext ctx, FoundStructure found) {
+		StructureStart start;
+		synchronized (ctx.templates()) {
+			start = generate(ctx, found);
+		}
+		if (!start.isValid()) return false;
+		for (var piece : start.getPieces()) {
+			String name = templateName(piece);
+			if (name != null && (name.contains("_weaponsmith") || name.contains("_toolsmith") || name.contains("_armorer"))) return true;
+		}
+		return false;
 	}
 
 	public Details compute(GenContext ctx, FoundStructure found) {
+		// Vanilla palettes lazily populate an unsynchronized block lookup during assembly.
+		synchronized (ctx.templates()) {
+			return assemble(ctx, found);
+		}
+	}
+
+	private Details assemble(GenContext ctx, FoundStructure found) {
 		EndGateways.Gateway gateway = EndGateways.of(found);
 		if (gateway != null) {
 			BlockPos inner = gateway.inner();
@@ -117,10 +158,7 @@ public final class StructureDetails {
 				Component.translatable("jm_seedmap.details.gateway_leads", inner.getX(), inner.getY(), inner.getZ()),
 				Component.translatable("jm_seedmap.details.gateway_note")), null);
 		}
-		Holder<Structure> holder = ctx.registryAccess().lookupOrThrow(Registries.STRUCTURE).getOrThrow(found.structure());
-		Structure structure = holder.value();
-		StructureStart start = structure.generate(holder, ctx.dimension(), ctx.registryAccess(), ctx.generator(), ctx.generator().getBiomeSource(),
-			ctx.randomState(), ctx.templates(), ctx.structureState().getLevelSeed(), found.chunk(), 0, ctx.heightAccessor(), structure.biomes()::contains);
+		StructureStart start = generate(ctx, found);
 		List<Component> lines = new ArrayList<>();
 		if (!start.isValid()) {
 			lines.add(Component.translatable("jm_seedmap.details.error"));
@@ -131,22 +169,33 @@ public final class StructureDetails {
 
 		TemplateCounts total = new TemplateCounts();
 		Set<String> templateNames = new LinkedHashSet<>();
-		int houses = 0;
+		int houses = 0, smiths = 0;
 		int libraries = 0;
 		int tallLibraries = 0;
 		int blazeSpawners = 0;
 		int wartRooms = 0;
+		BlockPos frame = null;
 		BlockPos portalRoom = null;
 		RuinedPortalPiece portal = null;
 		for (StructurePiece piece : start.getPieces()) {
 			String name = templateName(piece);
 			if (name != null) {
 				templateNames.add(name);
+				if ("ship".equals(name) && piece instanceof TemplateStructurePiece ship) {
+					var settings = (StructurePlaceSettings) get(PLACE_SETTINGS, ship);
+					var origin = (BlockPos) get(TEMPLATE_POSITION, ship);
+					if (settings != null && origin != null) {
+						for (var info : ship.template().filterBlocks(origin, settings, Blocks.STRUCTURE_BLOCK)) {
+							if (info.nbt() != null && "Elytra".equals(info.nbt().getStringOr("metadata", ""))) frame = info.pos();
+						}
+					}
+				}
+				if (name.contains("_weaponsmith") || name.contains("_toolsmith") || name.contains("_armorer")) smiths++;
 				if (name.contains("/houses/")) {
 					houses++;
 				}
 				StructureTemplate template = piece instanceof TemplateStructurePiece t ? t.template() : ctx.templates().getOrCreate(Identifier.parse(name));
-				total.add(templateCounts.computeIfAbsent(name, n -> TemplateCounts.of(template)));
+				total.add(templateCounts.computeIfAbsent(ctx.id() + "|" + name, n -> TemplateCounts.of(template)));
 			}
 			if (piece instanceof StrongholdPieces.Library) {
 				libraries++;
@@ -216,7 +265,10 @@ public final class StructureDetails {
 		if (path.equals("ancient_city") || path.equals("mansion") || path.startsWith("village_")) {
 			lines.add(Component.translatable("jm_seedmap.details.pieces", start.getPieces().size()));
 		}
-		return new Details(List.copyOf(lines), portalRoom);
+		return new Details(List.copyOf(lines), portalRoom, frame, Map.of(
+			Survey.Feature.SMITH, smiths, Survey.Feature.BEDS, total.beds, Survey.Feature.HOUSES, houses,
+			Survey.Feature.VAULTS, total.vaults, Survey.Feature.OMINOUS, total.ominousVaults,
+			Survey.Feature.BLAZE, blazeSpawners, Survey.Feature.LIBRARIES, libraries, Survey.Feature.GOLD, total.gold));
 	}
 
 	/** Placement and the exact obsidian count after aging (see class comment). */

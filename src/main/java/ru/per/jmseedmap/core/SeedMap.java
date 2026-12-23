@@ -32,6 +32,22 @@ public final class SeedMap {
 
 	private static final SeedMap INSTANCE = new SeedMap();
 
+	public Survey.@Nullable Result density;
+	public Survey.@Nullable Result places;
+	public final PortalGuide portalGuide = new PortalGuide();
+	public final PlaceComparison comparison = new PlaceComparison();
+
+	public boolean hasWorldMap() {
+		return backends.stream().anyMatch(b -> b.name().equals("JourneyMap") || b.name().equals("Xaero's World Map"));
+	}
+
+	private void clearSurveys() {
+		destinationRequest++;
+		if (world != null) world.preview = null;
+		portalGuide.stop();
+		density = places = null;
+		comparison.clear();
+	}
 	public final StructureIndex index = new StructureIndex();
 	public final BiomeLayer biomes = new BiomeLayer(index);
 	public final StructureDetails details = new StructureDetails(index);
@@ -44,8 +60,11 @@ public final class SeedMap {
 	private final List<MapBackend> backends = new CopyOnWriteArrayList<>();
 	private @Nullable WorldData world;
 	private @Nullable String worldKey;
+	private WorldData.@Nullable Pin via;
+	private WorldData.@Nullable Pin destination;
 	private int revision;
 	private int pinsRevision;
+	private int destinationRequest;
 	private int ticks;
 	private @Nullable Long lastHash;
 
@@ -80,11 +99,21 @@ public final class SeedMap {
 
 	/** Changes when the set of pins changes or the world switches. */
 	public int pinsRevision() {
-		return pinsRevision;
+		return pinsRevision + portalGuide.revision();
 	}
 
 	public List<WorldData.Pin> pins() {
 		return world == null ? List.of() : world.pins();
+	}
+
+	/** The route marker only replaces the displayed target, never the saved one. */
+	public List<WorldData.Pin> mapPins() {
+		var marker = portalGuide.waypoint();
+		if (marker == null) return pins();
+		var displayed = new java.util.ArrayList<>(pins());
+		displayed.removeIf(WorldData.Pin::target);
+		displayed.add(marker);
+		return displayed;
 	}
 
 	public @Nullable WorldData world() {
@@ -92,12 +121,22 @@ public final class SeedMap {
 	}
 
 	public void tick(Minecraft mc) {
+		if (mc.level == null || mc.level.dimension() != Level.OVERWORLD) {
+			places = null;
+			comparison.clear();
+		}
+		if (density != null && (mc.level == null || !density.area().dimension().equals(mc.level.dimension()))) density = null;
 		ticks++;
 		LocalPlayer player = mc.player;
 		if (mc.level == null || player == null) {
 			return;
 		}
 		ensureWorld(mc);
+		if (portalGuide.active()) {
+			if (mc.level.dimension() != Level.OVERWORLD && mc.level.dimension() != Level.NETHER) portalGuide.stop();
+			else portalGuide.update(mc.level.dimension() == Level.NETHER,
+				new NetherRoute.Point(player.getBlockX(), player.getBlockZ()), world.target());
+		}
 		SeedMapConfig config = SeedMapConfig.get();
 		if (config.enabled) {
 			// Keep the player's surroundings computed: feeds the minimap, visited marks and arrival checks.
@@ -115,9 +154,14 @@ public final class SeedMap {
 		if (ticks % 4 == 0 && config.enabled) {
 			index.tick();
 		}
+		if (world != null && world.travel.tick(this, mc, ticks)) {
+			world.markDirty();
+			revision++;
+		}
 		if (ticks % 10 == 0) {
 			trackVisits(mc, player, config);
 			farm.tick(mc);
+			updateNavigation(player);
 			biomes.tick();
 			hud.update(this, mc);
 		}
@@ -137,6 +181,7 @@ public final class SeedMap {
 			// A proxy moving the player to another world sends that world's seed hash: pick its seed profile.
 			java.util.OptionalLong hash = SeedCheck.serverHashedSeed(mc.level);
 			if (hash.isPresent() && hash.getAsLong() != 0 && (lastHash == null || lastHash != hash.getAsLong())) {
+				if (lastHash != null) resetStructures();
 				lastHash = hash.getAsLong();
 				SeedProfiles.onHash(lastHash);
 			}
@@ -146,6 +191,7 @@ public final class SeedMap {
 	private void ensureWorld(Minecraft mc) {
 		String key = worldKey(mc);
 		if (!key.equals(worldKey)) {
+			clearSurveys();
 			if (world != null) {
 				world.saveIfDirty();
 			}
@@ -165,6 +211,7 @@ public final class SeedMap {
 	}
 
 	public void onDisconnect() {
+		clearSurveys();
 		farm.stop(false);
 		if (world != null) {
 			world.saveIfDirty();
@@ -193,6 +240,32 @@ public final class SeedMap {
 		index.shutdown();
 	}
 
+	public WorldData.@Nullable Pin navigation() {
+		if (portalGuide.waypoint() != null) return portalGuide.waypoint();
+		var target = world == null ? null : world.target();
+		return target != null && target == destination && via != null && SeedMapConfig.get().usePortals ? via : target;
+	}
+
+	private void updateNavigation(LocalPlayer player) {
+		destination = world == null ? null : world.target();
+		via = null;
+		if (destination == null || !SeedMapConfig.get().usePortals || destination.key().startsWith("portal|")) return;
+		var gate = world.travel.next(player.level().dimension(), player.getX(), player.getZ(), destination);
+		if (gate != null) {
+			via = new WorldData.Pin("travel|" + gate.coords(), gate.dimension().identifier().toString(),
+				gate.x(), gate.y(), gate.z(), "minecraft:ruined_portal", Component.translatable("jm_seedmap.travel.gate").getString(),
+				0xCE91FF, true);
+		}
+	}
+
+	public String markerName(FoundStructure s) {
+		String name = StructureStyles.displayName(s.displayId());
+		if (world == null || !"ship".equals(s.variant())) return name;
+		Boolean wings = world.travel.wings(s.key());
+		return name + " · " + Component.translatable("jm_seedmap.travel." +
+			(wings == null ? "unknown" : wings ? "present" : "empty")).getString();
+	}
+
 	// ---- visited ----
 
 	public boolean isVisited(FoundStructure structure) {
@@ -206,7 +279,8 @@ public final class SeedMap {
 
 	/** True if the structure should be drawn faded. */
 	public boolean isDimmed(FoundStructure structure) {
-		return SeedMapConfig.get().visitedMode == SeedMapConfig.VisitedMode.DIM && isVisited(structure);
+		return (world != null && "ship".equals(structure.variant()) && Boolean.FALSE.equals(world.travel.wings(structure.key())))
+			|| (SeedMapConfig.get().visitedMode == SeedMapConfig.VisitedMode.DIM && isVisited(structure));
 	}
 
 	public void setVisited(FoundStructure structure, boolean visited) {
@@ -222,18 +296,20 @@ public final class SeedMap {
 	}
 
 	private void trackVisits(Minecraft mc, LocalPlayer player, SeedMapConfig config) {
-		if (world == null || config.visitRadius <= 0) {
+		if (world == null) {
 			return;
 		}
 		double r = config.visitRadius;
 		ResourceKey<Level> dim = mc.level.dimension();
-		// Every computed type, not only the ones shown: a structure found through the search may be hidden on the map.
-		for (FoundStructure s : index.queryAll(dim, player.getX() - r, player.getZ() - r, player.getX() + r, player.getZ() + r)) {
-			if (s.distanceSqr(player.getX(), player.getZ()) <= r * r && closeInHeight(player.getY(), s.pos().getY(), config)
-				&& world.setVisited(s.key(), true)) {
-				revision++;
-				if (config.visitedMode != SeedMapConfig.VisitedMode.SHOW) {
-					player.sendOverlayMessage(Component.translatable("jm_seedmap.msg.visited", StructureStyles.displayName(s.displayId())));
+		if (r > 0) {
+			// Every computed type, not only the ones shown: a structure found through the search may be hidden on the map.
+			for (FoundStructure s : index.queryAll(dim, player.getX() - r, player.getZ() - r, player.getX() + r, player.getZ() + r)) {
+				if (s.distanceSqr(player.getX(), player.getZ()) <= r * r && closeInHeight(player.getY(), s.pos().getY(), config)
+					&& world.setVisited(s.key(), true)) {
+					revision++;
+					if (config.visitedMode != SeedMapConfig.VisitedMode.SHOW) {
+						player.sendOverlayMessage(Component.translatable("jm_seedmap.msg.visited", StructureStyles.displayName(s.displayId())));
+					}
 				}
 			}
 		}
@@ -281,7 +357,20 @@ public final class SeedMap {
 		revision++;
 	}
 
+	private void manualDestination() {
+		destinationRequest++;
+		portalGuide.stop();
+		if (farm.isExpedition()) farm.pause();
+		else if (farm.active()) farm.stop(false);
+	}
+
 	public void setTarget(FoundStructure structure) {
+		manualDestination();
+		setRouteTarget(structure);
+	}
+
+	void setRouteTarget(FoundStructure structure) {
+		destinationRequest++;
 		if (world == null) {
 			return;
 		}
@@ -294,12 +383,14 @@ public final class SeedMap {
 		if (world == null) {
 			return;
 		}
+		manualDestination();
 		world.addPin(new WorldData.Pin(id + "|" + dimension.identifier() + "|" + pos.toShortString(), dimension.identifier().toString(),
 			pos.getX(), pos.getY(), pos.getZ(), id, "→ " + name, color, true));
 		pinsRevision++;
 	}
 
 	public boolean clearTarget() {
+		destinationRequest++;
 		boolean changed = world != null && world.clearTarget();
 		pinsRevision++;
 		return changed;
@@ -322,13 +413,28 @@ public final class SeedMap {
 	/** Makes a pin the navigation target (the pin itself stays). */
 	public void targetPin(WorldData.Pin pin) {
 		if (world != null) {
+			manualDestination();
 			String name = pin.name().startsWith("→ ") ? pin.name() : "→ " + pin.name();
 			world.addPin(new WorldData.Pin(pin.key(), pin.dimension(), pin.x(), pin.y(), pin.z(), pin.structure(), name, pin.color(), true));
 			pinsRevision++;
 		}
 	}
 
+	public String draftAction(FoundStructure s) {
+		return world != null && world.routes(s.dimension()).contains(s) ? "jm_seedmap.trip.remove" : "jm_seedmap.trip.add";
+	}
+
+	public void toggleDraft(FoundStructure s) {
+		var player = Minecraft.getInstance().player;
+		if (world == null || player == null) return;
+		var book = world.routes(s.dimension());
+		boolean removed = book.contains(s);
+		String key = !removed && isVisited(s) ? "visited" : !book.toggle(s) ? "full" : removed ? "removed" : "added";
+		player.sendOverlayMessage(Component.translatable("jm_seedmap.trip." + key, book.draft().size()));
+	}
+
 	public int clearPins() {
+		farm.stop(false);
 		int n = world == null ? 0 : world.clearPins();
 		pinsRevision++;
 		revision++;
@@ -350,16 +456,23 @@ public final class SeedMap {
 	public void findNearest(Predicate<String> filter, String label) {
 		Minecraft mc = Minecraft.getInstance();
 		LocalPlayer player = mc.player;
-		if (player == null || mc.level == null) {
+		if (player == null || mc.level == null || world == null) {
 			return;
 		}
-		ResourceKey<Level> dim = mc.level.dimension();
+		int request = ++destinationRequest;
+		var level = mc.level;
+		var source = world;
+		var guide = portalGuide.route();
+		ResourceKey<Level> dim = level.dimension();
 		double x = player.getX();
 		double z = player.getZ();
 		player.sendOverlayMessage(Component.translatable("jm_seedmap.msg.searching", label));
-		index.nearest(dim, x, z, filter, s -> !isVisited(s), NEAREST_MAX_TILES).whenComplete((result, error) -> mc.execute(() -> {
+		var visited = source.visitedKeys();
+		var emptyShips = source.travel.emptyShips();
+		index.nearest(dim, x, z, filter, s -> !visited.contains(s.key()) && !emptyShips.contains(s.key()),
+			NEAREST_MAX_TILES).whenComplete((result, error) -> mc.execute(() -> {
 			LocalPlayer p = mc.player;
-			if (p == null) {
+			if (request != destinationRequest || source != world || p != player || level != mc.level || guide != portalGuide.route()) {
 				return;
 			}
 			if (error != null || result.isEmpty()) {
@@ -451,14 +564,18 @@ public final class SeedMap {
 	public void findNearestBiome(net.minecraft.resources.Identifier biome, String label) {
 		Minecraft mc = Minecraft.getInstance();
 		LocalPlayer player = mc.player;
-		if (player == null || mc.level == null) {
+		if (player == null || mc.level == null || world == null) {
 			return;
 		}
-		ResourceKey<Level> dim = mc.level.dimension();
+		int request = ++destinationRequest;
+		var level = mc.level;
+		var source = world;
+		var guide = portalGuide.route();
+		ResourceKey<Level> dim = level.dimension();
 		player.sendOverlayMessage(Component.translatable("jm_seedmap.msg.searching", label));
 		index.nearestBiome(dim, player.blockPosition(), biome, mc.level).whenComplete((result, error) -> mc.execute(() -> {
 			LocalPlayer p = mc.player;
-			if (p == null) {
+			if (request != destinationRequest || source != world || p != player || level != mc.level || guide != portalGuide.route()) {
 				return;
 			}
 			if (error != null || result.isEmpty()) {
@@ -467,6 +584,7 @@ public final class SeedMap {
 			}
 			net.minecraft.core.BlockPos pos = result.get();
 			if (world != null) {
+				manualDestination();
 				world.addPin(new WorldData.Pin("biome|" + dim.identifier() + "|" + biome, dim.identifier().toString(),
 					pos.getX(), pos.getY(), pos.getZ(), "biome:" + biome, "→ " + label, 0x4FA3E0, true));
 				pinsRevision++;
@@ -515,6 +633,7 @@ public final class SeedMap {
 
 	/** After seed/preset change: recompute everything. */
 	public void resetStructures() {
+		clearSurveys();
 		index.reset();
 		biomes.reset();
 		details.reset();

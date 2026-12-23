@@ -20,6 +20,7 @@ import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.dimension.LevelStem;
 import org.jspecify.annotations.Nullable;
 import ru.per.jmseedmap.SeedMapClient;
+import ru.per.jmseedmap.SeedMapConfig;
 import ru.per.jmseedmap.gen.GenContext;
 import ru.per.jmseedmap.gen.GenContextProvider;
 import ru.per.jmseedmap.gen.StructureFinder;
@@ -60,6 +61,8 @@ public final class BiomeLayer {
 	private final StructureIndex index;
 	/** Access-ordered: the least recently drawn tiles are dropped first when over {@link #MAX_CELLS}. */
 	private final LinkedHashMap<Key, Tile> tiles = new LinkedHashMap<>(256, 0.75f, true);
+	private final Map<Tile, Tile> relief = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+	private final Set<Tile> shading = ConcurrentHashMap.newKeySet();
 	private long cachedCells;
 	private final Set<Key> pending = ConcurrentHashMap.newKeySet();
 	private final AtomicInteger version = new AtomicInteger();
@@ -110,7 +113,7 @@ public final class BiomeLayer {
 		Key key = new Key(ctx.id(), tileX, tileZ, chosen);
 		Tile tile = cached(key);
 		if (tile != null) {
-			return tile;
+			return display(ctx, tile);
 		}
 		loadStore(ctx.id());
 		byte[] encoded = stored.get(key);
@@ -118,7 +121,7 @@ public final class BiomeLayer {
 			tile = decode(tileX, tileZ, cell, encoded);
 			if (tile != null) {
 				cache(key, tile);
-				return tile;
+				return display(ctx, tile);
 			}
 		}
 		if (pending.size() < MAX_PENDING && pending.add(key)) {
@@ -152,6 +155,31 @@ public final class BiomeLayer {
 			}
 		}
 		return null;
+	}
+
+	/** Return flat colors immediately. Only visible tiles need a relief pass, including disk cache hits. */
+	private Tile display(GenContext ctx, Tile tile) {
+		if (!SeedMapConfig.get().relief || !Level.OVERWORLD.equals(ctx.dimension()) || tile.cell() > 16
+				|| !(ctx.generator() instanceof net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator)) return tile;
+		Tile ready = relief.get(tile);
+		if (ready != null) return ready;
+		if (shading.size() < 4 && shading.add(tile)) {
+			index.executeBackground(() -> {
+				try {
+					relief.put(tile, TerrainShade.shade(ctx, tile));
+					version.incrementAndGet();
+				} catch (RuntimeException e) {
+					if (!errorLogged) {
+						errorLogged = true;
+						SeedMapClient.LOGGER.warn("Failed to shade biome layer", e);
+					}
+					relief.put(tile, new Tile(tile.tileX(), tile.tileZ(), tile.cell(), tile.size(), tile.colors(), tile.cells(), tile.palette()));
+				} finally {
+					shading.remove(tile);
+				}
+			});
+		}
+		return tile;
 	}
 
 	private @Nullable Tile cached(Key key) {
@@ -240,6 +268,7 @@ public final class BiomeLayer {
 			tiles.clear();
 			cachedCells = 0;
 		}
+		relief.clear();
 		stored.clear();
 		storeLoaded.clear();
 		version.incrementAndGet();
@@ -450,14 +479,14 @@ public final class BiomeLayer {
 			"windswept_forest", 0x5B7352, "windswept_savanna", 0xE5DA87, "jungle", 0x537B09, "sparse_jungle", 0x628B17,
 			"bamboo_jungle", 0x768E14, "badlands", 0xD94515, "eroded_badlands", 0xFF6D3D, "wooded_badlands", 0xB09765,
 			"meadow", 0x83BB6D, "cherry_grove", 0xFFB7D5, "grove", 0x47726E, "snowy_slopes", 0xC4C4C4, "frozen_peaks", 0xA0B4E0,
-			"jagged_peaks", 0xDCDCDC, "stony_peaks", 0x7B8F74, "river", 0x0000FF, "frozen_river", 0xA0A0FF, "beach", 0xFADE55,
-			"snowy_beach", 0xFAF0C0, "stony_shore", 0xA2A284, "warm_ocean", 0x0000AC, "lukewarm_ocean", 0x000090,
-			"deep_lukewarm_ocean", 0x000040, "ocean", 0x000070, "deep_ocean", 0x000030, "cold_ocean", 0x202070,
-			"deep_cold_ocean", 0x202038, "frozen_ocean", 0x7070D6, "deep_frozen_ocean", 0x404090, "mushroom_fields", 0xFF00FF,
+			"jagged_peaks", 0xDCDCDC, "stony_peaks", 0x7B8F74, "river", 0x448DC5, "frozen_river", 0xA0A0FF, "beach", 0xFADE55,
+			"snowy_beach", 0xFAF0C0, "stony_shore", 0xA2A284, "warm_ocean", 0x368FA9, "lukewarm_ocean", 0x397FA5,
+			"deep_lukewarm_ocean", 0x285780, "ocean", 0x306698, "deep_ocean", 0x203F69, "cold_ocean", 0x39658B,
+			"deep_cold_ocean", 0x233553, "frozen_ocean", 0x7070D6, "deep_frozen_ocean", 0x404090, "mushroom_fields", 0xFF00FF,
 			"dripstone_caves", 0x7B6B5B, "lush_caves", 0x2E8B57, "deep_dark", 0x0A1E28, "sulfur_caves", 0xC8C832,
-			"nether_wastes", 0xBF3B3B, "warped_forest", 0x49907B, "crimson_forest", 0xDD0808, "soul_sand_valley", 0x5E3830,
-			"basalt_deltas", 0x403636, "the_end", 0x8080FF, "end_highlands", 0xB5B536, "end_midlands", 0xC9C959,
-			"small_end_islands", 0x4B4BAB, "end_barrens", 0x7070CC,
+			"nether_wastes", 0x913D35, "warped_forest", 0x49907B, "crimson_forest", 0xAC2949, "soul_sand_valley", 0x5E3830,
+			"basalt_deltas", 0x403636, "the_end", 0x363052, "end_highlands", 0xDCC987, "end_midlands", 0xA79970,
+			"small_end_islands", 0x241E3D, "end_barrens", 0x6D588C,
 		};
 		for (int i = 0; i < table.length; i += 2) {
 			COLORS.put("minecraft:" + table[i], (Integer) table[i + 1]);

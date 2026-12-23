@@ -131,3 +131,26 @@ java {
 		languageVersion = JavaLanguageVersion.of(25)
 	}
 }
+
+sourceSets {
+	regression {
+		java.srcDir 'testdata/checks'
+		java.exclude 'RouteBookCheck.java' // Requires a bootstrapped game.
+		compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+		runtimeClasspath += compileClasspath
+	}
+}
+
+['JsonFileCheck', 'TunnelNetworkCheck', 'NetherRouteCheck', 'ComparisonCheck', 'PlotCheck', 'BiomeGridCheck', 'RouteCheck'].each { name ->
+	def regression = tasks.register("run${name}", JavaExec) {
+		group = 'verification'
+		classpath = sourceSets.regression.runtimeClasspath
+		mainClass = "ru.per.jmseedmap.core.${name}"
+		javaLauncher = javaToolchains.launcherFor(java.toolchain)
+	}
+	tasks.named('check') { dependsOn regression }
+}
+
+tasks.named('jar') {
+	from('LICENSE') { rename { 'LICENSE-jm-seedmap' } }
+}

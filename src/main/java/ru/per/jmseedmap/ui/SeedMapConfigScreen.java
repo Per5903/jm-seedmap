@@ -13,8 +13,6 @@ import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.options.OptionsSubScreen;
-import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import org.jspecify.annotations.Nullable;
@@ -28,7 +26,7 @@ import ru.per.jmseedmap.gen.GenContextProvider;
 /**
  * Settings, split into tabs: what the map shows, which structures, waypoints/visited, and the seed.
  */
-public final class SeedMapConfigScreen extends OptionsSubScreen {
+public final class SeedMapConfigScreen extends SeedScreen {
 	private enum Tab { MAP, STRUCTURES, WAYPOINTS, SEED }
 
 	private static final List<Integer> RADII = List.of(0, 16, 24, 32, 48, 64, 96, 128);
@@ -55,10 +53,10 @@ public final class SeedMapConfigScreen extends OptionsSubScreen {
 
 	@Override
 	protected void addTitle() {
-		layout.setHeaderHeight(58);
+		layout.setHeaderHeight(compact() ? 30 : 48);
 		LinearLayout header = layout.addToHeader(LinearLayout.vertical().spacing(6));
 		header.defaultCellSetting().alignHorizontallyCenter();
-		header.addChild(new StringWidget(title, font));
+		if (!compact()) header.addChild(new StringWidget(title, font));
 		LinearLayout tabs = header.addChild(LinearLayout.horizontal().spacing(4));
 		for (Tab t : Tab.values()) {
 			Button button = Button.builder(Component.translatable("jm_seedmap.tab." + t.name().toLowerCase(Locale.ROOT)), b -> {
@@ -87,7 +85,13 @@ public final class SeedMapConfigScreen extends OptionsSubScreen {
 
 	private void addMapTab() {
 		SeedMapConfig c = SeedMapConfig.get();
-		list.addHeader(Component.translatable("jm_seedmap.screen.display"));
+		list.addBig(CycleButton.<SeedMapConfig.MapStyle>builder(
+			v -> Component.translatable("jm_seedmap.style." + v.name().toLowerCase(Locale.ROOT)), c.mapStyle)
+			.withValues(SeedMapConfig.MapStyle.values())
+			.create(Component.translatable("jm_seedmap.style"), (b, v) -> {
+				c.mapStyle = v;
+				rebuildWidgets();
+			}));
 		list.addSmall(
 			toggle("jm_seedmap.opt.enabled", c.enabled, v -> c.enabled = v),
 			toggle("jm_seedmap.opt.labels", c.showLabels, v -> c.showLabels = v));
@@ -102,12 +106,25 @@ public final class SeedMapConfigScreen extends OptionsSubScreen {
 				.withValues(OPACITIES.contains(c.biomeOpacity) ? OPACITIES
 					: java.util.stream.Stream.concat(OPACITIES.stream(), java.util.stream.Stream.of(c.biomeOpacity)).sorted().toList())
 				.create(Component.translatable("jm_seedmap.opt.biome_opacity"), (b, v) -> c.biomeOpacity = v));
+		list.addSmall(withTip(toggle("jm_seedmap.relief", c.relief, v -> {
+			c.relief = v;
+			if (v && !c.showBiomes) {
+				c.showBiomes = true;
+				rebuildWidgets();
+			}
+		}), "jm_seedmap.relief.tip"),
+			withTip(CycleButton.<Integer>builder(v -> v == 0 ? Component.translatable("jm_seedmap.inherit")
+				: Component.literal(v + "%"), c.minimapPercent)
+				.withValues(withValue(List.of(0, 50, 75, 100, 125, 150), c.minimapPercent))
+				.create(Component.translatable("jm_seedmap.mini_size"), (b, v) -> c.minimapPercent = v), "jm_seedmap.mini_size.tip"));
+		list.addSmall(toggle("jm_seedmap.travel.compass", c.compass, v -> c.compass = v),
+			toggle("jm_seedmap.travel.record", c.recordPortals, v -> c.recordPortals = v));
 		list.addHeader(Component.translatable("jm_seedmap.screen.hud"));
 		list.addSmall(
 			withTip(toggle("jm_seedmap.opt.hud", c.hudEnabled, v -> c.hudEnabled = v), "jm_seedmap.opt.hud.tip"),
 			CycleButton.<SeedMapConfig.HudCorner>builder(v -> Component.translatable("jm_seedmap.hud.corner." + v.name().toLowerCase(Locale.ROOT)), c.hudCorner)
 				.withValues(SeedMapConfig.HudCorner.values())
-				.create(Component.translatable("jm_seedmap.opt.hud_corner"), (b, v) -> c.hudCorner = v));
+				.create(Component.translatable("jm_seedmap.opt.hud_corner"), (b, v) -> { c.hudCorner = v; c.hudX = c.hudY = -1; }));
 		list.addSmall(
 			CycleButton.<Integer>builder(v -> Component.literal(v + ""), c.hudCount)
 				.withValues(withValue(List.of(3, 5, 7, 10), c.hudCount))
@@ -115,6 +132,17 @@ public final class SeedMapConfigScreen extends OptionsSubScreen {
 			CycleButton.<Integer>builder(v -> Component.literal(v + ""), c.hudRadius)
 				.withValues(withValue(List.of(300, 500, 1000, 2000, 3000), c.hudRadius))
 				.create(Component.translatable("jm_seedmap.opt.hud_radius"), (b, v) -> c.hudRadius = v));
+		list.addSmall(
+			Button.builder(Component.translatable("jm_seedmap.position"), b ->
+				Minecraft.getInstance().gui.setScreen(new HudPositionScreen(this))).build(),
+			toggle("jm_seedmap.only", c.hudTargetOnly, v -> c.hudTargetOnly = v));
+		list.addSmall(
+			CycleButton.<Integer>builder(v -> Component.literal(v + "%"), c.hudScale)
+				.withValues(withValue(List.of(75, 90, 100, 125, 150), c.hudScale))
+				.create(Component.translatable("jm_seedmap.scale"), (b, v) -> c.hudScale = v),
+			CycleButton.<Integer>builder(v -> Component.literal(v + "%"), c.hudOpacity)
+				.withValues(withValue(List.of(0, 25, 40, 55, 75, 100), c.hudOpacity))
+				.create(Component.translatable("jm_seedmap.opacity"), (b, v) -> c.hudOpacity = v));
 		list.addHeader(Component.translatable("jm_seedmap.screen.visited"));
 		list.addSmall(
 			CycleButton.<SeedMapConfig.VisitedMode>builder(
@@ -175,7 +203,7 @@ public final class SeedMapConfigScreen extends OptionsSubScreen {
 			}
 		}
 		for (StructureStyles.Group group : groups) {
-			ToggleIconButton toggle = new ToggleIconButton(on -> StructureStyles.icon(group.iconId(), !on), 150,
+			ToggleIconButton toggle = new ToggleIconButton(on -> StructureStyles.itemIcon(group.iconId(), !on), 150,
 				Component.literal(group.displayName()), group::isEnabled, b -> group.setEnabled(!group.isEnabled()));
 			toggle.setTooltip(Tooltip.create(Component.literal(group.displayName())));
 			toggles.add(toggle);
@@ -193,12 +221,6 @@ public final class SeedMapConfigScreen extends OptionsSubScreen {
 			group.setEnabled(enabled);
 		}
 		rebuildWidgets();
-	}
-
-	private static Component groupLabel(StructureStyles.Group group) {
-		boolean on = group.isEnabled();
-		return Component.literal(group.displayName() + ": ")
-			.append(on ? CommonComponents.OPTION_ON.copy().withStyle(ChatFormatting.GREEN) : CommonComponents.OPTION_OFF.copy().withStyle(ChatFormatting.RED));
 	}
 
 	private void addWaypointsTab() {
@@ -401,8 +423,12 @@ public final class SeedMapConfigScreen extends OptionsSubScreen {
 		}).build();
 	}
 
-	private static CycleButton<Boolean> toggle(String key, boolean value, java.util.function.Consumer<Boolean> setter) {
-		return CycleButton.onOffBuilder(value).create(Component.translatable(key), (b, v) -> setter.accept(v));
+	private static Button toggle(String key, boolean value, java.util.function.Consumer<Boolean> setter) {
+		var current = new java.util.concurrent.atomic.AtomicBoolean(value);
+		return new ToggleIconButton(null, 150, Component.translatable(key), current::get, b -> {
+			current.set(!current.get());
+			setter.accept(current.get());
+		});
 	}
 
 	private static CycleButton<Integer> radius(String key, int value, java.util.function.Consumer<Integer> setter) {

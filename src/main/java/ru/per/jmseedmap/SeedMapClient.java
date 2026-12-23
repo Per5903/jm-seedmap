@@ -28,6 +28,7 @@ public final class SeedMapClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		SeedMapConfig.load();
+		ru.per.jmseedmap.ui.MapFilters.register();
 		SeedMap seedMap = SeedMap.get();
 
 		// Xaero integrations only touch Xaero classes when the mod is actually there. A Xaero version with a changed

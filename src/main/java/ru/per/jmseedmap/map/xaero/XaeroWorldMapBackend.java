@@ -20,6 +20,8 @@ import ru.per.jmseedmap.SeedMapConfig;
 import ru.per.jmseedmap.core.BiomeLayer;
 import ru.per.jmseedmap.core.Perf;
 import ru.per.jmseedmap.core.SeedMap;
+import ru.per.jmseedmap.map.MarkerClusters;
+import ru.per.jmseedmap.map.RouteLayer;
 import ru.per.jmseedmap.core.SlimeChunks;
 import ru.per.jmseedmap.core.StructureStyles;
 import ru.per.jmseedmap.gen.FoundStructure;
@@ -51,6 +53,18 @@ import xaero.map.region.MapRegion;
  */
 public final class XaeroWorldMapBackend implements MapBackend {
 	private static boolean broken;
+
+	@Override
+	public @Nullable RouteLayer viewport(String screenType) {
+		return !broken && renderer != null && screenType.equals("xaero.map.gui.GuiMap") ? renderer.view : null;
+	}
+
+	@Override
+	public void drawRoute(String screenType, net.minecraft.client.gui.GuiGraphicsExtractor g) {
+		if (!broken && renderer != null && renderer.view != null && SeedMapConfig.get().showOnWorldMap
+				&& screenType.equals("xaero.map.gui.GuiMap")) renderer.view.draw(g);
+	}
+
 
 	private @Nullable StructureRenderer renderer;
 
@@ -89,12 +103,15 @@ public final class XaeroWorldMapBackend implements MapBackend {
 
 	static final class Context {
 		List<FoundStructure> elements = List.of();
+		final java.util.Map<String, Integer> counts = new java.util.HashMap<>();
 		double mapScale = 1.0;
 		/** What {@link #elements} was computed for; recomputed only when this changes. */
 		String key = "";
 	}
 
 	static final class StructureRenderer extends ElementRenderer<FoundStructure, Context, StructureRenderer> {
+		private @Nullable RouteLayer view;
+
 		StructureRenderer() {
 			super(new Context(), new ListProvider<>(c -> c.elements), new Reader());
 		}
@@ -111,26 +128,22 @@ public final class XaeroWorldMapBackend implements MapBackend {
 				double halfH = halfHeight(info);
 				double x = info.renderPos.x;
 				double z = info.renderPos.z;
+				view = new RouteLayer(dim, x - halfW, z - halfH, x + halfW, z + halfH);
 				seedMap.index.requestView("xaero_worldmap", dim, x - halfW, z - halfH, x + halfW, z + halfH);
 				context.mapScale = info.scale;
 				// The query walks every tile in view: only redo it when the view or the data changed.
 				String key = dim.identifier() + "|" + Math.round(x / 16) + "," + Math.round(z / 16) + "|" + Math.round(halfW / 16) + ","
-					+ Math.round(halfH / 16) + "|" + seedMap.index.completedTiles() + "|" + seedMap.revision() + "|" + StructureStyles.filterVersion();
+					+ Math.round(halfH / 16) + "|" + seedMap.index.completedTiles() + "|" + seedMap.revision() + "|" + StructureStyles.filterVersion() + "|" + seedMap.pinsRevision() + "|" + info.scale;
 				if (key.equals(context.key)) {
 					return;
 				}
 				context.key = key;
+				var visible = seedMap.index.query(dim, x - halfW - 32, z - halfH - 32, x + halfW + 32, z + halfH + 32);
 				List<FoundStructure> list = new ArrayList<>();
-				for (FoundStructure s : seedMap.index.query(dim, x - halfW - 32, z - halfH - 32, x + halfW + 32, z + halfH + 32)) {
-					if (!seedMap.isHidden(s)) {
-						list.add(s);
-					}
-				}
-				int max = Perf.current().maxMarkers;
-				if (list.size() > max) {
-					// Zoomed far out: the markers nearest to the center are the useful ones.
-					list.sort(Comparator.comparingDouble(s -> s.distanceSqr(x, z)));
-					list = new ArrayList<>(list.subList(0, max));
+				context.counts.clear();
+				for (var marker : MarkerClusters.collect(seedMap, visible, info.scale, x, z)) {
+					list.add(marker.structure());
+					if (marker.count() > 1) context.counts.put(marker.structure().key(), marker.count());
 				}
 				context.elements = list;
 			} catch (Throwable t) {
@@ -161,20 +174,34 @@ public final class XaeroWorldMapBackend implements MapBackend {
 			try {
 				pose.translate(partialX, partialY, 0.0);
 				pose.scale(optionalScale, optionalScale, 1.0f);
-				float iconScale = (hovered ? 22f : 18f) / StructureStyles.ICON_SIZE;
+				int side = SeedMapConfig.get().markerSize(element.displayId(), 26);
+				float iconScale = (side + (hovered ? 8f : 0f)) / StructureStyles.ICON_SIZE;
 				pose.pushPose();
 				pose.scale(iconScale, iconScale, 1.0f);
 				int size = StructureStyles.ICON_SIZE;
-				graphics.blit(StructureStyles.icon(element.displayId(), seedMap.isDimmed(element)), -size / 2, -size / 2, 0, 0, size, size, size,
+				// World Map reads V from bottom to top. Keep shared item textures upright for other renderers.
+				graphics.blit(StructureStyles.icon(element.displayId(), seedMap.isDimmed(element)), -size / 2, -size / 2,
+					0, size, size, size, size, 0, size,
 					RenderPipelines.GUI_TEXTURED);
 				pose.popPose();
 				SeedMapConfig config = SeedMapConfig.get();
+				Integer count = context.counts.get(element.key());
+				if (count != null) {
+					Font font = Minecraft.getInstance().font;
+					String text = "×" + count;
+					pose.pushPose();
+					pose.scale(1.35f, 1.35f, 1f);
+					graphics.fill(5, -17, 9 + font.width(text), -6, 0xEE101010);
+					graphics.drawString(font, text, 7, -16, 0xFFFFFFFF);
+					pose.popPose();
+				}
 				if (hovered || (config.showLabels && context.mapScale >= 2.0)) {
 					Font font = Minecraft.getInstance().font;
-					String name = StructureStyles.displayName(element.displayId());
+					String name = SeedMap.get().markerName(element);
 					int width = font.width(name);
-					graphics.fill(-width / 2 - 2, 11, width / 2 + 2, 21, 0x88000000);
-					graphics.drawString(font, name, -width / 2, 12, seedMap.isDimmed(element) ? 0xFFAAAAAA : 0xFFFFFFFF);
+					int top = side / 2 + 4;
+					graphics.fill(-width / 2 - 4, top, width / 2 + 4, top + 14, 0xB8000000);
+					graphics.drawString(font, name, -width / 2, top + 3, seedMap.isDimmed(element) ? 0xFFAAAAAA : 0xFFFFFFFF);
 				}
 			} catch (Throwable t) {
 				fail("structure icon", t);
@@ -468,7 +495,7 @@ public final class XaeroWorldMapBackend implements MapBackend {
 					// Biome name next to the cursor, above the tile layers.
 					Font font = Minecraft.getInstance().font;
 					int width = font.width(element.label());
-					graphics.fill(10, -16, 14 + width, -5, 0xAA000000);
+					graphics.fill(10, -16, 14 + width, -5, 0xE5111C2A);
 					graphics.drawString(font, element.label(), 12, -15, 0xFFFFFFFF);
 				} else if (element.texture() != null) {
 					int size = element.size();
@@ -733,22 +760,22 @@ public final class XaeroWorldMapBackend implements MapBackend {
 
 		@Override
 		public int getInteractionBoxLeft(FoundStructure element, Context context, float partialTicks) {
-			return -9;
+			return -SeedMapConfig.get().markerSize(element.displayId(), 26) / 2;
 		}
 
 		@Override
 		public int getInteractionBoxRight(FoundStructure element, Context context, float partialTicks) {
-			return 9;
+			return SeedMapConfig.get().markerSize(element.displayId(), 26) / 2;
 		}
 
 		@Override
 		public int getInteractionBoxTop(FoundStructure element, Context context, float partialTicks) {
-			return -9;
+			return -SeedMapConfig.get().markerSize(element.displayId(), 26) / 2;
 		}
 
 		@Override
 		public int getInteractionBoxBottom(FoundStructure element, Context context, float partialTicks) {
-			return 9;
+			return SeedMapConfig.get().markerSize(element.displayId(), 26) / 2;
 		}
 
 		@Override
@@ -763,12 +790,12 @@ public final class XaeroWorldMapBackend implements MapBackend {
 
 		@Override
 		public int getRenderBoxTop(FoundStructure element, Context context, float partialTicks) {
-			return -12;
+			return -18;
 		}
 
 		@Override
 		public int getRenderBoxBottom(FoundStructure element, Context context, float partialTicks) {
-			return 24;
+			return 33;
 		}
 
 		@Override
@@ -778,7 +805,7 @@ public final class XaeroWorldMapBackend implements MapBackend {
 
 		@Override
 		public String getMenuName(FoundStructure element) {
-			return StructureStyles.displayName(element.displayId());
+			return SeedMap.get().markerName(element);
 		}
 
 		@Override
@@ -857,6 +884,12 @@ public final class XaeroWorldMapBackend implements MapBackend {
 				@Override
 				public void onAction(Screen screen) {
 					seedMap.setTarget(element);
+				}
+			});
+			options.add(new RightClickOption(I18n.get(seedMap.draftAction(element)), options.size(), target) {
+				@Override
+				public void onAction(Screen screen) {
+					seedMap.toggleDraft(element);
 				}
 			});
 			boolean visited = seedMap.isVisited(element);

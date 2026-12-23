@@ -6,7 +6,9 @@
 	"description": "Shows structures computed from the world seed on JourneyMap and Xaero's Minimap / World Map.",
 	"authors": ["per"],
 	"license": "MIT",
+	"icon": "assets/jm_seedmap/icon.png",
 	"environment": "client",
+	"mixins": ["jm_seedmap.mixins.json"],
 	"entrypoints": {
 		"client": ["ru.per.jmseedmap.SeedMapClient"],
 		"journeymap": ["ru.per.jmseedmap.map.jm.SeedMapPlugin"],

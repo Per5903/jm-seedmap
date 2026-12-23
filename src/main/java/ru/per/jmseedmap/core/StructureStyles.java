@@ -53,6 +53,7 @@ public final class StructureStyles {
 	}
 
 	private static final Map<String, Style> STYLES = new HashMap<>();
+	private static final Map<String, Group> GROUP_BY_ID = new HashMap<>();
 	private static final List<Group> GROUPS = new ArrayList<>();
 	private static final Map<String, Identifier> ICONS = new HashMap<>();
 	private static final Map<String, Boolean> ENABLED_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
@@ -119,6 +120,9 @@ public final class StructureStyles {
 		group("end_city", "end_city");
 		group("end_city_ship", "end_city_ship");
 		GROUPS.add(new Group("end_gateway", List.of("jm_seedmap:end_gateway")));
+		for (Group group : GROUPS) {
+			for (String id : group.ids()) GROUP_BY_ID.putIfAbsent(id, group);
+		}
 	}
 
 	/** Display ids of the variants a structure can produce, e.g. end_city -> end_city_ship. */
@@ -136,7 +140,8 @@ public final class StructureStyles {
 		for (String path : vanillaPaths) {
 			ids.add("minecraft:" + path);
 		}
-		GROUPS.add(new Group(key, List.copyOf(ids)));
+		Group group = new Group(key, List.copyOf(ids));
+		GROUPS.add(group);
 	}
 
 	public static List<Group> groups() {
@@ -175,13 +180,14 @@ public final class StructureStyles {
 		return key.contains(":") ? new Group(key, List.of(key)) : null;
 	}
 
+	public static String groupKey(String id) {
+		Group group = GROUP_BY_ID.get(id);
+		return group == null ? id : group.key();
+	}
+
 	public static Group groupOf(String structureId) {
-		for (Group group : GROUPS) {
-			if (group.contains(structureId)) {
-				return group;
-			}
-		}
-		return new Group(structureId, List.of(structureId));
+		Group group = GROUP_BY_ID.get(structureId);
+		return group == null ? new Group(structureId, List.of(structureId)) : group;
 	}
 
 	private static void put(String vanillaPath, Style style) {
@@ -249,7 +255,17 @@ public final class StructureStyles {
 
 	/** @param dimmed faded grey variant for structures the player has already visited */
 	public static Identifier icon(String structureId, boolean dimmed) {
-		return ICONS.computeIfAbsent((dimmed ? "dim:" : "") + structureId, k -> createIcon(structureId, dimmed));
+		return ICONS.computeIfAbsent((dimmed ? "dim:" : "") + structureId, k -> createIcon(structureId, dimmed, false));
+	}
+
+	/** Native item pixels on the dark UI panel, without the map disc. */
+	public static Identifier itemIcon(String structureId) {
+		return itemIcon(structureId, false);
+	}
+
+	public static Identifier itemIcon(String structureId, boolean dimmed) {
+		return ICONS.computeIfAbsent((dimmed ? "item_dim/" : "item/") + structureId,
+			k -> createIcon(structureId, dimmed, true));
 	}
 
 	/** Forget built textures (resource reload changes the sprites). */
@@ -261,22 +277,28 @@ public final class StructureStyles {
 		ICONS.clear();
 	}
 
-	private static Identifier createIcon(String structureId, boolean dimmed) {
+	private static Identifier createIcon(String structureId, boolean dimmed, boolean item) {
 		Style style = style(structureId);
 		String safe = structureId.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9/._-]", "_");
-		Identifier id = Identifier.fromNamespaceAndPath(SeedMapClient.MOD_ID, (dimmed ? "icon_dim/" : "icon/") + safe);
-		NativeImage image = new NativeImage(ICON_SIZE, ICON_SIZE, true);
-		drawBadge(image, style.color());
-		NativeImage sprite = loadSprite(style.texture());
+		Identifier id = Identifier.fromNamespaceAndPath(SeedMapClient.MOD_ID, (item ? "ui/" : "") + (dimmed ? "icon_dim/" : "icon/") + safe);
+		int side = item ? 16 : ICON_SIZE;
+		NativeImage image = new NativeImage(side, side, true);
+		if (!item) drawBadge(image, style.color());
+		NativeImage sprite = loadSprite(Identifier.fromNamespaceAndPath(SeedMapClient.MOD_ID,
+			"textures/markers/" + safe + ".png"));
+		if (sprite == null) {
+			sprite = loadSprite(Identifier.withDefaultNamespace("textures/" + style.texture() + ".png"));
+		}
 		if (sprite != null) {
 			try {
-				drawSprite(image, sprite, 4, 4, 16);
+				int inset = (side - 16) / 2;
+				drawSprite(image, sprite, inset, inset, 16);
 			} finally {
 				sprite.close();
 			}
 		}
 		if (dimmed) {
-			fade(image);
+			fade(image, item ? 65 : 45);
 		}
 		Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, image));
 		return id;
@@ -285,16 +307,16 @@ public final class StructureStyles {
 	private static void drawBadge(NativeImage image, int color) {
 		float c = (ICON_SIZE - 1) / 2f;
 		float outer = ICON_SIZE / 2f - 0.5f;
-		int border = darken(color, 0.45f);
+		int border = darken(color, 0.30f);
 		for (int y = 0; y < ICON_SIZE; y++) {
 			for (int x = 0; x < ICON_SIZE; x++) {
 				float d = (float) Math.hypot(x - c, y - c);
-				if (d <= outer - 1.5f) {
-					image.setPixel(x, y, 0xF0000000 | color);
+				if (d <= outer - 2f) {
+					image.setPixel(x, y, 0xFF000000 | color);
 				} else if (d <= outer) {
 					image.setPixel(x, y, 0xFF000000 | border);
 				} else if (d <= outer + 0.7f) {
-					image.setPixel(x, y, 0x80000000 | border);
+					image.setPixel(x, y, 0x990F1823);
 				}
 			}
 		}
@@ -311,13 +333,12 @@ public final class StructureStyles {
 					continue;
 				}
 				int dst = target.getPixel(ox + x, oy + y);
-				target.setPixel(ox + x, oy + y, blend(dst, src, alpha / 255f));
+				target.setPixel(ox + x, oy + y, dst == 0 ? src : blend(dst, src, alpha / 255f));
 			}
 		}
 	}
 
-	private static NativeImage loadSprite(String texture) {
-		Identifier location = Identifier.withDefaultNamespace("textures/" + texture + ".png");
+	private static NativeImage loadSprite(Identifier location) {
 		Optional<Resource> resource = Minecraft.getInstance().getResourceManager().getResource(location);
 		if (resource.isEmpty()) {
 			return null;
@@ -330,8 +351,8 @@ public final class StructureStyles {
 		}
 	}
 
-	/** Greyscale at ~45% opacity: clearly "done" but still readable. */
-	private static void fade(NativeImage image) {
+	/** Greyscale at reduced opacity: clearly "done" but still readable. */
+	private static void fade(NativeImage image, int opacity) {
 		for (int y = 0; y < image.getHeight(); y++) {
 			for (int x = 0; x < image.getWidth(); x++) {
 				int argb = image.getPixel(x, y);
@@ -340,7 +361,7 @@ public final class StructureStyles {
 					continue;
 				}
 				int grey = (((argb >> 16) & 0xFF) * 30 + ((argb >> 8) & 0xFF) * 59 + (argb & 0xFF) * 11) / 100;
-				image.setPixel(x, y, (alpha * 45 / 100) << 24 | grey << 16 | grey << 8 | grey);
+				image.setPixel(x, y, (alpha * opacity / 100) << 24 | grey << 16 | grey << 8 | grey);
 			}
 		}
 	}

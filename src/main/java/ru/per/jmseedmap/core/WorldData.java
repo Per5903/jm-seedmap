@@ -3,10 +3,12 @@ package ru.per.jmseedmap.core;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import java.io.Reader;
-import java.io.Writer;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -46,6 +48,54 @@ public final class WorldData {
 	private Set<String> visited = new LinkedHashSet<>();
 	private List<Pin> pins = new ArrayList<>();
 
+	public TravelLog travel = new TravelLog();
+
+	public int visitedCount() { return visited.size(); }
+	public void markDirty() { dirty = true; }
+
+	private Map<String, RouteBook> routes = new HashMap<>();
+	private List<TravelLog.Gate> tunnelStops;
+	private List<TunnelPlan> networks = new ArrayList<>();
+	private int selectedNetwork;
+	public transient TunnelNetwork preview;
+
+	public int networkNumber() { return selectedNetwork + 1; }
+
+	public TunnelPlan network() {
+		while (networks.size() <= selectedNetwork) networks.add(new TunnelPlan());
+		return networks.get(selectedNetwork);
+	}
+
+	public void nextNetwork() {
+		selectedNetwork = (selectedNetwork + 1) % 3;
+		networkChanged();
+	}
+
+	public void networkChanged() {
+		preview = null;
+		dirty = true;
+	}
+
+	public List<TravelLog.Gate> tunnelStops() { return List.copyOf(network().stops); }
+
+	public void toggleStop(TravelLog.Gate gate) {
+		var stops = network().stops;
+		if (!stops.remove(gate)) stops.add(gate);
+		networkChanged();
+	}
+
+	private transient List<Pin> temporary = List.of();
+
+	public RouteBook routes(ResourceKey<Level> dimension) {
+		var book = routes.computeIfAbsent(dimension.identifier().toString(), key -> new RouteBook());
+		if (!book.bound()) book.bind(dimension, () -> dirty = true);
+		return book;
+	}
+
+	void temporaryPins(List<Pin> pins) {
+		temporary = List.copyOf(pins);
+	}
+
 	private transient Path file;
 	private transient boolean dirty;
 
@@ -55,8 +105,14 @@ public final class WorldData {
 		if (Files.exists(file)) {
 			try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
 				data = GSON.fromJson(reader, WorldData.class);
+				if (data == null) throw new IOException("Empty world data");
 			} catch (Exception e) {
-				SeedMapClient.LOGGER.warn("Failed to read {}", file, e);
+				try {
+					SeedMapClient.LOGGER.warn("Unreadable world data saved to {}", JsonFile.backup(file), e);
+				} catch (IOException failure) {
+					SeedMapClient.LOGGER.error("Cannot back up {}, preserving original", file, failure);
+					return new WorldData();
+				}
 			}
 		}
 		if (data == null) {
@@ -64,6 +120,17 @@ public final class WorldData {
 		}
 		if (data.visited == null) data.visited = new LinkedHashSet<>();
 		if (data.pins == null) data.pins = new ArrayList<>();
+		data.pins.removeIf(pin -> pin == null || pin.key == null || pin.name == null || pin.structure == null
+			|| pin.dimension == null || Identifier.tryParse(pin.dimension) == null);
+		data.visited.remove(null);
+		if (data.routes == null) data.routes = new HashMap<>();
+		if (data.travel == null) data.travel = new TravelLog();
+		if (data.networks == null) data.networks = new ArrayList<>();
+		if (data.selectedNetwork < 0 || data.selectedNetwork >= 3) data.selectedNetwork = 0;
+		if (data.tunnelStops != null && data.networks.isEmpty()) data.network().stops.addAll(data.tunnelStops);
+		data.tunnelStops = null;
+		data.networks.replaceAll(plan -> plan == null ? new TunnelPlan() : plan);
+		data.networks.forEach(TunnelPlan::normalize);
 		data.file = file;
 		return data;
 	}
@@ -72,16 +139,22 @@ public final class WorldData {
 		if (!dirty || file == null) {
 			return;
 		}
-		dirty = false;
 		try {
-			Files.createDirectories(file.getParent());
-			try (Writer writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
-				GSON.toJson(this, writer);
-			}
+			WorldData snapshot = new WorldData();
+			snapshot.travel = travel;
+			snapshot.networks = networks;
+			snapshot.selectedNetwork = selectedNetwork;
+			snapshot.routes = routes;
+			snapshot.visited = visited;
+			snapshot.pins = pins.stream().filter(pin -> temporary.stream().noneMatch(t -> t == pin)).toList();
+			JsonFile.write(file, GSON, snapshot);
+			dirty = false;
 		} catch (Exception e) {
 			SeedMapClient.LOGGER.warn("Failed to write {}", file, e);
 		}
 	}
+
+	public Set<String> visitedKeys() { return Set.copyOf(visited); }
 
 	public boolean isVisited(String structureKey) {
 		return visited.contains(structureKey);

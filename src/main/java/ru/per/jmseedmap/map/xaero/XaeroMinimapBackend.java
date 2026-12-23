@@ -92,7 +92,7 @@ public final class XaeroMinimapBackend implements MapBackend {
 		for (MinimapWorldContainer container : root.getSubContainers()) {
 			container.getThirdPartyWaypointManager().clearOrigin(PINS_ORIGIN);
 		}
-		for (WorldData.Pin pin : seedMap.pins()) {
+		for (WorldData.Pin pin : seedMap.mapPins()) {
 			String dirName = session.getDimensionHelper().getDimensionDirectoryName(pin.dimensionKey());
 			MinimapWorldContainer container = root.addSubContainer(root.getPath().resolve(dirName));
 			ThirdPartyWaypoints waypoints = container.getThirdPartyWaypointManager().get(PINS_ORIGIN);
@@ -176,7 +176,7 @@ public final class XaeroMinimapBackend implements MapBackend {
 			pose.pushPose();
 			try {
 				pose.translate(partialX, partialY, 0.0);
-				float scale = optionalScale * 0.5f;
+				float scale = optionalScale * SeedMapConfig.get().minimapSize(element.displayId(), 12) / StructureStyles.ICON_SIZE;
 				pose.scale(scale, scale, 1.0f);
 				Identifier icon = StructureStyles.icon(element.displayId(), SeedMap.get().isDimmed(element));
 				int size = StructureStyles.ICON_SIZE;
@@ -596,7 +596,7 @@ public final class XaeroMinimapBackend implements MapBackend {
 
 		@Override
 		public String getMenuName(FoundStructure element) {
-			return StructureStyles.displayName(element.displayId());
+			return SeedMap.get().markerName(element);
 		}
 
 		@Override

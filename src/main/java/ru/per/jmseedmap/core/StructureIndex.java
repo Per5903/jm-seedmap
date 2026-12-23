@@ -40,6 +40,33 @@ import ru.per.jmseedmap.gen.StructureFinder;
  * Finished tiles are also kept on disk ({@link TileCache}) and read back the next time the same world is opened.
  */
 public final class StructureIndex {
+	private record NearbyKey(String context, double x, double z, int radius, String group, int filters) {}
+	private final Map<NearbyKey, List<FoundStructure>> nearbyCache = new java.util.LinkedHashMap<>(16, 0.75f, true);
+	private volatile int generation;
+
+	public CompletableFuture<List<FoundStructure>> nearby(ResourceKey<Level> dimension, double x, double z,
+			int radius, String group, java.util.function.BooleanSupplier cancel) {
+		var ctx = context(dimension);
+		int epoch = generation;
+		var key = ctx == null ? null : new NearbyKey(ctx.id(), x, z, radius, group, StructureStyles.filterVersion());
+		synchronized (nearbyCache) {
+			var hit = nearbyCache.get(key);
+			if (hit != null) return CompletableFuture.completedFuture(hit);
+		}
+		var type = group.isEmpty() ? null : StructureStyles.group(group);
+		return around(dimension, x, z, radius, type == null ? StructureStyles::isEnabled : type::contains,
+			() -> generation != epoch || cancel.getAsBoolean()).thenApply(found -> {
+				if (key == null || found.size() > 2048 || cancel.getAsBoolean()) return found;
+				synchronized (nearbyCache) {
+					if (generation == epoch && failed.isEmpty() && key.filters() == StructureStyles.filterVersion()) {
+						nearbyCache.put(key, List.copyOf(found));
+						if (nearbyCache.size() > 12) nearbyCache.remove(nearbyCache.keySet().iterator().next());
+					}
+				}
+				return found;
+			});
+	}
+
 	private static final int MAX_CACHED = 80_000;
 	private static final long VIEW_TTL_MS = 1500;
 	private static final long SAVE_INTERVAL_MS = 30_000;
@@ -64,6 +91,7 @@ public final class StructureIndex {
 	private final GenContextProvider contexts;
 	private final TileCache cache;
 	private final Map<TileKey, List<FoundStructure>> results = new ConcurrentHashMap<>();
+	private volatile Set<TileKey> requested = Set.of();
 	private final Set<TileKey> pending = ConcurrentHashMap.newKeySet();
 	private final Set<TileKey> failed = ConcurrentHashMap.newKeySet();
 	private final Map<String, View> views = new ConcurrentHashMap<>();
@@ -79,6 +107,13 @@ public final class StructureIndex {
 	private volatile boolean errorLogged;
 	private long lastSave = Util.getMillis();
 	private int appliedThreads;
+	private @Nullable View cursor;
+
+	/** Reorder pending map work without requesting extra tiles outside the viewport. */
+	public void focus(ResourceKey<Level> dimension, int x, int z) {
+		long now = Util.getMillis();
+		if (cursor == null || now - cursor.time() >= 100) cursor = new View(dimension, x, z, x, z, now);
+	}
 
 	public StructureIndex() {
 		AtomicInteger n = new AtomicInteger();
@@ -150,19 +185,30 @@ public final class StructureIndex {
 		applyThreads(perf.threads);
 		long now = Util.getMillis();
 		views.values().removeIf(view -> now - view.time() > VIEW_TTL_MS);
-		List<Candidate> toCompute = new ArrayList<>();
+		if (cursor != null && now - cursor.time() > 350) cursor = null;
+		var toCompute = new java.util.PriorityQueue<Candidate>(perf.maxPending,
+			Comparator.comparingDouble(Candidate::distance).reversed());
 		Set<TileKey> wanted = new HashSet<>();
-		for (View view : views.values()) {
-			collect(view, perf, wanted, toCompute);
-		}
-		toCompute.sort(Comparator.comparingDouble(Candidate::distance));
-		for (Candidate candidate : toCompute) {
+		View player = views.get("player");
+		if (player != null) collect(player, perf, wanted, toCompute, true);
+		views.forEach((source, view) -> {
+			if (!source.equals("player")) collect(view, perf, wanted, toCompute, false);
+		});
+		requested = wanted;
+		var ordered = new ArrayList<>(toCompute);
+		ordered.sort(Comparator.comparingDouble(Candidate::distance));
+		for (Candidate candidate : ordered) {
 			if (pending.size() >= perf.maxPending) {
 				break;
 			}
 			submit(candidate);
 		}
-		if (results.size() > MAX_CACHED) {
+		int limit = switch (perf) {
+			case LOW -> MAX_CACHED / 2;
+			case NORMAL -> MAX_CACHED * 3 / 4;
+			case HIGH -> MAX_CACHED;
+		};
+		if (results.size() > limit && results.size() > wanted.size()) {
 			saveDirty();
 			results.keySet().removeIf(key -> !wanted.contains(key));
 		}
@@ -187,7 +233,7 @@ public final class StructureIndex {
 		appliedThreads = threads;
 	}
 
-	private void collect(View view, Perf perf, Set<TileKey> wanted, List<Candidate> toCompute) {
+	private void collect(View view, Perf perf, Set<TileKey> wanted, java.util.PriorityQueue<Candidate> toCompute, boolean player) {
 		GenContextProvider.Lookup lookup = contexts.get(view.dimension());
 		lastStatus.put(view.dimension(), lookup.status());
 		GenContext ctx = lookup.context();
@@ -205,11 +251,19 @@ public final class StructureIndex {
 		for (int tx = minX; tx <= maxX; tx++) {
 			for (int tz = minZ; tz <= maxZ; tz++) {
 				double distance = Math.hypot(tx - centerX, tz - centerZ);
+				if (!player && cursor != null && cursor.dimension().equals(view.dimension())) {
+					double near = Math.hypot(tx - tile(cursor.minX()), tz - tile(cursor.minZ()));
+					if (near <= 1.5) distance = near - 3;
+				}
 				for (Holder<StructureSet> set : sets) {
 					TileKey key = new TileKey(ctx.id(), set.unwrapKey().get().identifier(), tx, tz);
-					wanted.add(key);
-					if (!results.containsKey(key) && !pending.contains(key)) {
-						toCompute.add(new Candidate(ctx, set, key, distance));
+					if (wanted.add(key) && !results.containsKey(key) && !pending.contains(key)) {
+						double rank = player ? distance - 100 : distance;
+						if (toCompute.size() >= perf.maxPending) {
+							if (rank >= toCompute.peek().distance()) continue;
+							toCompute.poll();
+						}
+						toCompute.add(new Candidate(ctx, set, key, rank));
 					}
 				}
 			}
@@ -255,6 +309,7 @@ public final class StructureIndex {
 		}
 		workers.execute(() -> {
 			try {
+				if (!requested.contains(key) || results.containsKey(key)) return;
 				compute(candidate.context(), candidate.set(), key);
 			} finally {
 				pending.remove(key);
@@ -293,8 +348,10 @@ public final class StructureIndex {
 		}
 		List<FoundStructure> out = new ArrayList<>();
 		List<Holder<StructureSet>> sets = enabledSets(ctx);
-		for (int tx = tile(minX); tx <= tile(maxX); tx++) {
-			for (int tz = tile(minZ); tz <= tile(maxZ); tz++) {
+		int radius = Perf.current().tileRadius + 1;
+		int cx = tile((minX + maxX) / 2), cz = tile((minZ + maxZ) / 2);
+		for (int tx = Math.max(tile(minX), cx - radius); tx <= Math.min(tile(maxX), cx + radius); tx++) {
+			for (int tz = Math.max(tile(minZ), cz - radius); tz <= Math.min(tile(maxZ), cz + radius); tz++) {
 				for (Holder<StructureSet> set : sets) {
 					List<FoundStructure> tileResults = results.get(new TileKey(ctx.id(), set.unwrapKey().get().identifier(), tx, tz));
 					if (tileResults == null) {
@@ -490,6 +547,62 @@ public final class StructureIndex {
 	public CompletableFuture<List<FoundStructure>> around(
 		ResourceKey<Level> dimension, double x, double z, double radius, Predicate<String> filter
 	) {
+		return around(dimension, x, z, radius, filter, () -> false);
+	}
+
+	public CompletableFuture<SeedReport> report(int x, int z, int radius, java.util.function.BooleanSupplier cancel) {
+		return around(Level.OVERWORLD, x + 0.5, z + 0.5, radius, id -> true, cancel).thenApplyAsync(found -> {
+			if (cancel.getAsBoolean()) throw new java.util.concurrent.CancellationException();
+			var ctx = awaitContext(Level.OVERWORLD);
+			if (ctx == null) throw new IllegalStateException("Missing generator");
+			return SeedReport.scan(ctx, x, z, radius, found, cancel);
+		}, search);
+	}
+
+	public CompletableFuture<BuildingSite.Profile> terrain(BuildingSite site, int x, int z, GenContext ctx,
+			java.util.function.BooleanSupplier cancel, java.util.function.IntConsumer progress) {
+		return CompletableFuture.supplyAsync(() -> site.profile(x, z,
+			(px, pz) -> BuildingSite.Sampler.ground(ctx, px, pz), cancel, progress), search);
+	}
+
+	public CompletableFuture<Survey.Result> morePlots(Survey.Plots plots, GenContext original,
+			java.util.function.BooleanSupplier cancel, java.util.function.IntConsumer progress) {
+		return CompletableFuture.supplyAsync(() -> {
+			if (context(plots.spec().area().dimension()) != original) throw new java.util.concurrent.CancellationException();
+			return plots.next(original, cancel, progress);
+		}, search);
+	}
+
+	public CompletableFuture<Survey.Result> survey(Survey spec, StructureDetails details, java.util.function.BooleanSupplier cancel, java.util.function.IntConsumer progress) {
+		var area = spec.area();
+		int extra = switch (spec.mode()) {
+			case INSIDE -> 0;
+			case CLUSTER -> spec.radius();
+			case BASE -> Math.max(spec.group() == null ? 0 : spec.conditions().getFirst().radius(), spec.excludeOutposts());
+		};
+		CompletableFuture<List<FoundStructure>> points = spec.group() == null && spec.excludeOutposts() == 0
+			? CompletableFuture.completedFuture(List.of())
+			: around(area.dimension(), area.x(), area.z(), area.range() + extra + 2, spec::includes, cancel);
+		return points.thenApplyAsync(found -> {
+			if (cancel.getAsBoolean()) throw new java.util.concurrent.CancellationException();
+			var ctx = awaitContext(area.dimension());
+			if (ctx == null) throw new IllegalStateException("Missing generator");
+			return spec.evaluate(found, ctx, details, cancel, progress);
+		}, search);
+	}
+
+	public CompletableFuture<List<Combination.Match>> combinations(ResourceKey<Level> dimension, double x, double z,
+			Combination spec, net.minecraft.world.level.LevelReader heights, java.util.function.BooleanSupplier cancelled) {
+		return around(dimension, x, z, spec.range() + spec.gap(), spec::includes, cancelled).thenApplyAsync(all -> {
+			if (cancelled.getAsBoolean()) return List.of();
+			var ctx = awaitContext(dimension);
+			if (ctx == null) throw new IllegalStateException("Missing generator");
+			return spec.select(all, x, z, ctx, heights, cancelled);
+		}, search);
+	}
+
+	public CompletableFuture<List<FoundStructure>> around(ResourceKey<Level> dimension, double x, double z,
+			double radius, Predicate<String> filter, java.util.function.BooleanSupplier cancelled) {
 		return CompletableFuture.supplyAsync(() -> {
 			GenContext ctx = awaitContext(dimension);
 			if (ctx == null) {
@@ -500,6 +613,7 @@ public final class StructureIndex {
 			List<FoundStructure> out = new ArrayList<>();
 			for (int tx = tile(x - radius); tx <= tile(x + radius); tx++) {
 				for (int tz = tile(z - radius); tz <= tile(z + radius); tz++) {
+					if (cancelled.getAsBoolean()) return List.of();
 					for (Holder<StructureSet> set : sets) {
 						TileKey key = new TileKey(ctx.id(), set.unwrapKey().get().identifier(), tx, tz);
 						List<FoundStructure> found = results.get(key);
@@ -637,9 +751,15 @@ public final class StructureIndex {
 
 	/** Forget all computed results, e.g. after the seed or preset changed. Unsaved tiles are written first. */
 	public void reset() {
+		synchronized (nearbyCache) {
+			generation++;
+			nearbyCache.clear();
+		}
 		saveDirty();
 		results.clear();
 		failed.clear();
+		cursor = null;
+		requested = Set.of();
 		views.clear();
 		lastStatus.clear();
 		enabledSets.clear();

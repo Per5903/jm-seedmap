@@ -9,7 +9,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.options.OptionsSubScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -23,7 +22,7 @@ import ru.per.jmseedmap.core.WorldData;
  * All SeedMap pins of this world, nearest first: pick one to rename it, make it the target, copy its
  * coordinates or delete it.
  */
-public final class PinsScreen extends OptionsSubScreen {
+public final class PinsScreen extends SeedScreen {
 	/** Selected pin, as {@code key + "|" + target}; survives rebuilding the list. */
 	private static @Nullable String selected;
 	private @Nullable EditBox nameBox;
@@ -65,7 +64,7 @@ public final class PinsScreen extends OptionsSubScreen {
 		for (WorldData.Pin pin : pins) {
 			String id = id(pin);
 			boolean isSelected = id.equals(selected);
-			IconButton row = new IconButton(StructureStyles.icon(pin.structure().startsWith("biome:") ? "minecraft:biome" : pin.structure()), 310,
+			IconButton row = new IconButton(StructureStyles.itemIcon(pin.structure().startsWith("biome:") ? "minecraft:biome" : pin.structure()), 310,
 				label(pin, player, isSelected), b -> {
 					selected = isSelected ? null : id;
 					rebuildWidgets();
@@ -101,7 +100,9 @@ public final class PinsScreen extends OptionsSubScreen {
 			rebuildWidgets();
 		}).build());
 		list.addSmall(Button.builder(Component.translatable("jm_seedmap.menu.copy"),
-			b -> mc.keyboardHandler.setClipboard(pin.x() + " " + pin.y() + " " + pin.z())).build(), null);
+			b -> mc.keyboardHandler.setClipboard(pin.x() + " " + pin.y() + " " + pin.z())).build(),
+			pin.dimensionKey() == net.minecraft.world.level.Level.OVERWORLD || pin.dimensionKey() == net.minecraft.world.level.Level.NETHER
+				? NetherScreen.to(this, pin.x(), pin.y(), pin.z(), pin.dimensionKey() == net.minecraft.world.level.Level.NETHER) : null);
 	}
 
 	private static String id(WorldData.Pin pin) {
