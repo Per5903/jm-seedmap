@@ -161,6 +161,7 @@ public final class StructureFinder {
 				ctx.registryAccess(),
 				ctx.generator(),
 				ctx.generator().getBiomeSource(),
+				ctx.randomState().createClimateSampler(net.minecraft.world.level.levelgen.densityfunction.SamplerContext.EMPTY_UNCACHED),
 				ctx.randomState(),
 				ctx.templates(),
 				ctx.structureState().getLevelSeed(),
@@ -179,15 +180,15 @@ public final class StructureFinder {
 			ctx.registryAccess(),
 			ctx.generator(),
 			ctx.generator().getBiomeSource(),
+			ctx.randomState().createClimateSampler(net.minecraft.world.level.levelgen.densityfunction.SamplerContext.EMPTY_UNCACHED),
 			ctx.randomState(),
 			ctx.templates(),
 			ctx.structureState().getLevelSeed(),
 			chunk,
-			0,
 			ctx.heightAccessor(),
 			structure.biomes()::contains
 		);
-		if (!start.isValid()) {
+		if (start == null) {
 			return Optional.empty();
 		}
 		// The first piece is the "heart" of the structure: stronghold stairs, fortress start, mansion entrance...

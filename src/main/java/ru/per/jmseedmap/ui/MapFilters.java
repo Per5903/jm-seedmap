@@ -26,7 +26,8 @@ public final class MapFilters {
 			String type = screen.getClass().getName();
 			if (!type.equals("xaero.map.gui.GuiMap") && !type.equals("journeymap.client.ui.fullscreen.Fullscreen")) return;
 			MapFilters filters = new MapFilters();
-			ScreenEvents.afterExtract(screen).register((s, g, x, y, tick) -> {
+			ScreenEvents.afterExtract(screen).register((s, g) -> {
+				int x = g.mouseX(), y = g.mouseY();
 				var cfg = SeedMapConfig.get();
 				var world = SeedMap.get().world();
 				filters.survey.draw(s, g, x, y, filters.open);
@@ -37,7 +38,7 @@ public final class MapFilters {
 				filters.survey.actions.draw(g, x, y);
 			});
 			net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents.allowKeyPress(screen).register((s, event) -> {
-				if (!filters.survey.actions.visible() || event.key() != org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) return true;
+				if (!filters.survey.actions.visible() || event.key() != com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) return true;
 				filters.survey.actions.close();
 				return false;
 			});

@@ -145,7 +145,7 @@ public final class GenContextProvider {
 		RingPositions.ensure(state, chunks.getGenerator().getBiomeSource(), chunks.randomState());
 		return Optional.of(new GenContext(
 			id, level.getSeed(), dimension, level.registryAccess(), chunks.getGenerator(), chunks.randomState(), state,
-			server.getStructureManager(), LevelHeightAccessor.create(level.getMinY(), level.getHeight())
+			server.getStructureTemplateManager(), LevelHeightAccessor.create(level.getMinY(), level.getHeight())
 		));
 	}
 
@@ -162,13 +162,11 @@ public final class GenContextProvider {
 			return Optional.empty();
 		}
 		ChunkGenerator generator = stem.generator();
-		NoiseGeneratorSettings settings = generator instanceof NoiseBasedChunkGenerator noise
-			? noise.generatorSettings().value()
-			: NoiseGeneratorSettings.dummy();
-		RandomState randomState = RandomState.create(settings, data.registries.lookupOrThrow(Registries.NOISE), seed);
+		DimensionType type = stem.type().value();
+		RandomState randomState = RandomState.createForGenerator(data.registries.lookupOrThrow(Registries.NOISE), seed, generator,
+			LevelHeightAccessor.create(type.minY(), type.height()));
 		ChunkGeneratorStructureState state = generator.createState(data.registries.lookupOrThrow(Registries.STRUCTURE_SET), randomState, seed);
 		RingPositions.ensure(state, generator.getBiomeSource(), randomState);
-		DimensionType type = stem.type().value();
 		return Optional.of(new GenContext(
 			id, seed, dimension, data.registries, generator, randomState, state, data.templates, LevelHeightAccessor.create(type.minY(), type.height())
 		));

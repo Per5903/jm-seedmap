@@ -9,7 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -121,7 +121,7 @@ public final class NearbyHud implements HudElement {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker delta) {
+	public void extractRenderState(GuiGraphicsExtractor graphics) {
 		Minecraft mc = Minecraft.getInstance();
 		if (!mc.debugEntries.isOverlayVisible()) TargetCompass.draw(graphics, mc);
 		List<Entry> list = entries;
@@ -147,7 +147,7 @@ public final class NearbyHud implements HudElement {
 			FitText.draw(graphics, text, x + 3, y - 4, w - 6, 0xFFAAAAAA, false);
 			return;
 		}
-		float partial = delta.getGameTimeDeltaPartialTick(true);
+		float partial = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
 		double px = net.minecraft.util.Mth.lerp(partial, player.xo, player.getX());
 		double pz = net.minecraft.util.Mth.lerp(partial, player.zo, player.getZ());
 		float yaw = player.getViewYRot(partial);
@@ -194,7 +194,7 @@ public final class NearbyHud implements HudElement {
 		for (int i = 0; i < rows; i++) {
 			Entry e = list.get(i);
 			int rowY = y + titleHeight + 2 + i * ROW;
-			graphics.blit(RenderPipelines.GUI_TEXTURED, e.icon(), x + 5, rowY + 1, 0, 0, ICON, ICON, size, size, size, size);
+			graphics.blit(GuiPipeline.TEXTURED, e.icon(), x + 5, rowY + 1, 0, 0, ICON, ICON, size, size, size, size);
 			int color = e.target() ? 0xFFFFCC55 : e.dimmed() ? 0xFFAAAAAA : 0xFFFFFFFF;
 			int textY = rowY + 5;
 			graphics.text(font, names.get(i), x + 5 + ICON + 4, textY, color);

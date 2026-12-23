@@ -52,7 +52,7 @@ public record Combination(StructureStyles.Group main, StructureStyles.@Nullable 
 			if (smith && !StructureDetails.hasSmith(ctx, first)) continue;
 			if (biome != null && source.findClosestBiome3d(first.pos(), gap, 16, 32,
 					h -> h.unwrapKey().map(k -> k.identifier().equals(biome)).orElse(false),
-					ctx.randomState().sampler(), heights) == null) continue;
+					ctx.randomState(), heights) == null) continue;
 			pairs.add(new Match(first, nearest, count));
 		}
 		return pairs;

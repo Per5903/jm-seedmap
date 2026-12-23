@@ -61,10 +61,10 @@ public record BuildingSite(int side, int low, int high, int center) {
 		Sampler(IntBinaryOperator height) { this.height = height; }
 
 		static int ground(GenContext ctx, int x, int z) {
-			int floor = ctx.generator().getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, ctx.heightAccessor(), ctx.randomState());
+			int floor = ctx.generator().getFirstFreeHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, ctx.heightAccessor(), ctx.randomState());
 			if (floor <= ctx.heightAccessor().getMinY()) return Integer.MIN_VALUE;
 			if (floor <= ctx.generator().getSeaLevel()) {
-				int surface = ctx.generator().getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, ctx.heightAccessor(), ctx.randomState());
+				int surface = ctx.generator().getFirstFreeHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, ctx.heightAccessor(), ctx.randomState());
 				if (surface > floor) return Integer.MIN_VALUE;
 			}
 			return floor - 1;

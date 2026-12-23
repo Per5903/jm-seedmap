@@ -13,7 +13,6 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import ru.per.jmseedmap.core.SeedMap;
@@ -43,16 +42,16 @@ public final class SeedMapClient implements ClientModInitializer {
 
 		KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));
 		KeyMapping toggleKey = KeyMappingHelper.registerKeyMapping(
-			new KeyMapping("key.jm_seedmap.toggle", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Y, category));
+			new KeyMapping("key.jm_seedmap.toggle", InputConstants.Type.KEYBOARD, InputConstants.KEY_Y, category));
 		KeyMapping nearestKey = KeyMappingHelper.registerKeyMapping(
-			new KeyMapping("key.jm_seedmap.nearest", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_PERIOD, category));
+			new KeyMapping("key.jm_seedmap.nearest", InputConstants.Type.KEYBOARD, InputConstants.KEY_PERIOD, category));
 		KeyMapping settingsKey = KeyMappingHelper.registerKeyMapping(
-			new KeyMapping("key.jm_seedmap.settings", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_COMMA, category));
+			new KeyMapping("key.jm_seedmap.settings", InputConstants.Type.KEYBOARD, InputConstants.KEY_COMMA, category));
 		// Unbound by default: every convenient letter is already taken in big modpacks.
 		KeyMapping hudKey = KeyMappingHelper.registerKeyMapping(
-			new KeyMapping("key.jm_seedmap.hud", InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), category));
+			new KeyMapping("key.jm_seedmap.hud", InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category));
 		KeyMapping nearbyKey = KeyMappingHelper.registerKeyMapping(
-			new KeyMapping("key.jm_seedmap.nearby_list", InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), category));
+			new KeyMapping("key.jm_seedmap.nearby_list", InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category));
 		net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
 			Identifier.fromNamespaceAndPath(MOD_ID, "nearby"), seedMap.hud);
 

@@ -220,7 +220,7 @@ final class SelfTest {
 				for (int z = minChunk; z <= maxChunk; z++) {
 					ChunkAccess chunk = level.getChunk(x, z, ChunkStatus.STRUCTURE_STARTS, true);
 					for (Map.Entry<Structure, StructureStart> e : chunk.getAllStarts().entrySet()) {
-						if (e.getValue().isValid()) {
+						if (e.getValue() != null) {
 							String variant = StructureFinder.variantOf(e.getValue());
 							result.add(structures.getKey(e.getKey()) + (variant == null ? "" : "#" + variant) + "@" + x + "," + z);
 						}
@@ -262,10 +262,10 @@ final class SelfTest {
 					int x = tx * 512 + cx * 16 + 8;
 					int z = tz * 512 + cz * 16 + 8;
 					int y = dim.equals(Level.OVERWORLD)
-						? generator.getBaseHeight(x, z, net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE_WG, level, random)
+						? generator.getFirstFreeHeight(x, z, net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE_WG, level, random)
 						: 64;
-					var actual = generator.getBiomeSource().getNoiseBiome(net.minecraft.core.QuartPos.fromBlock(x),
-						net.minecraft.core.QuartPos.fromBlock(y), net.minecraft.core.QuartPos.fromBlock(z), random.sampler());
+					var actual = generator.getBiomeSource().createUncachedResolver(random).getNoiseBiome(net.minecraft.core.QuartPos.fromBlock(x),
+						net.minecraft.core.QuartPos.fromBlock(y), net.minecraft.core.QuartPos.fromBlock(z));
 					String actualId = actual.unwrapKey().map(k -> k.identifier().toString()).orElse("?");
 					String ours = tile.biomeAt(x, z).toString();
 					total++;
@@ -316,7 +316,7 @@ final class SelfTest {
 			int[] counts = CompletableFuture.supplyAsync(() -> {
 				ChunkAccess startChunk = level.getChunk(f.chunk().x(), f.chunk().z(), ChunkStatus.STRUCTURE_STARTS, true);
 				StructureStart start = startChunk.getStartForStructure(holder.value());
-				if (start == null || !start.isValid()) {
+				if (start == null) {
 					return null;
 				}
 				var box = start.getBoundingBox();
@@ -840,7 +840,7 @@ final class SelfTest {
 				boolean real = CompletableFuture.supplyAsync(() -> {
 					ChunkAccess chunk = level.getChunk(f.chunk().x(), f.chunk().z(), ChunkStatus.STRUCTURE_STARTS, true);
 					StructureStart start = chunk.getStartForStructure(structures.getValue(f.structure()));
-					if (start == null || !start.isValid()) {
+					if (start == null) {
 						return false;
 					}
 					return f.variant() == null || f.variant().equals(StructureFinder.variantOf(start));

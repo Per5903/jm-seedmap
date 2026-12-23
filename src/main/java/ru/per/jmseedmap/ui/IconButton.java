@@ -2,7 +2,7 @@ package ru.per.jmseedmap.ui;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -24,10 +24,10 @@ public final class IconButton extends Button {
 	}
 
 	@Override
-	protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+	protected void extractContents(GuiGraphicsExtractor graphics) {
 		extractDefaultSprite(graphics);
 		int size = 16;
-		graphics.blit(RenderPipelines.GUI_TEXTURED, icon, getX() + 3, getY() + 2, 0, 0, 16, 16, size, size, size, size);
+		graphics.blit(GuiPipeline.TEXTURED, icon, getX() + 3, getY() + 2, 0, 0, 16, 16, size, size, size, size);
 		var font = net.minecraft.client.Minecraft.getInstance().font;
 		int detailWidth = Math.min(font.width(detail), getWidth() / 2);
 		int right = getRight() - 6 - detailWidth;

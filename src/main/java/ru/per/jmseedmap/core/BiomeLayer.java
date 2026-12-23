@@ -226,7 +226,7 @@ public final class BiomeLayer {
 	public static Tile compute(GenContext ctx, int tileX, int tileZ, int cell, int sampleY) {
 		int size = StructureFinder.TILE_BLOCKS / cell;
 		BiomeSource source = ctx.generator().getBiomeSource();
-		Climate.Sampler sampler = ctx.randomState().sampler();
+		var resolver = source.createUncachedResolver(ctx.randomState());
 		int qy = QuartPos.fromBlock(sampleY);
 		int[] colors = new int[size * size];
 		short[] cells = new short[size * size];
@@ -238,7 +238,7 @@ public final class BiomeLayer {
 		short lastIndex = 0;
 		for (int z = 0; z < size; z++) {
 			for (int x = 0; x < size; x++) {
-				Holder<Biome> biome = source.getNoiseBiome(QuartPos.fromBlock(baseX + x * cell), qy, QuartPos.fromBlock(baseZ + z * cell), sampler);
+				Holder<Biome> biome = resolver.getNoiseBiome(QuartPos.fromBlock(baseX + x * cell), qy, QuartPos.fromBlock(baseZ + z * cell));
 				if (biome != last) {
 					Short idx = paletteIndex.get(biome);
 					if (idx == null) {

@@ -126,7 +126,8 @@ public final class StructureDetails {
 		Holder<Structure> holder = ctx.registryAccess().lookupOrThrow(Registries.STRUCTURE).getOrThrow(found.structure());
 		Structure structure = holder.value();
 		return structure.generate(holder, ctx.dimension(), ctx.registryAccess(), ctx.generator(), ctx.generator().getBiomeSource(),
-			ctx.randomState(), ctx.templates(), ctx.structureState().getLevelSeed(), found.chunk(), 0, ctx.heightAccessor(), structure.biomes()::contains);
+			ctx.randomState().createClimateSampler(net.minecraft.world.level.levelgen.densityfunction.SamplerContext.EMPTY_UNCACHED),
+			ctx.randomState(), ctx.templates(), ctx.structureState().getLevelSeed(), found.chunk(), ctx.heightAccessor(), structure.biomes()::contains);
 	}
 
 	static boolean hasSmith(GenContext ctx, FoundStructure found) {
@@ -134,7 +135,7 @@ public final class StructureDetails {
 		synchronized (ctx.templates()) {
 			start = generate(ctx, found);
 		}
-		if (!start.isValid()) return false;
+		if (start == null) return false;
 		for (var piece : start.getPieces()) {
 			String name = templateName(piece);
 			if (name != null && (name.contains("_weaponsmith") || name.contains("_toolsmith") || name.contains("_armorer"))) return true;
@@ -160,7 +161,7 @@ public final class StructureDetails {
 		}
 		StructureStart start = generate(ctx, found);
 		List<Component> lines = new ArrayList<>();
-		if (!start.isValid()) {
+		if (start == null) {
 			lines.add(Component.translatable("jm_seedmap.details.error"));
 			return new Details(lines, null);
 		}
@@ -194,7 +195,7 @@ public final class StructureDetails {
 				if (name.contains("/houses/")) {
 					houses++;
 				}
-				StructureTemplate template = piece instanceof TemplateStructurePiece t ? t.template() : ctx.templates().getOrCreate(Identifier.parse(name));
+				StructureTemplate template = piece instanceof TemplateStructurePiece t ? t.template() : ctx.templates().getOrEmpty(Identifier.parse(name));
 				total.add(templateCounts.computeIfAbsent(ctx.id() + "|" + name, n -> TemplateCounts.of(template)));
 			}
 			if (piece instanceof StrongholdPieces.Library) {

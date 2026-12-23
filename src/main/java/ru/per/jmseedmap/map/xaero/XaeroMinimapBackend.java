@@ -3,7 +3,7 @@ package ru.per.jmseedmap.map.xaero;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
@@ -181,7 +181,7 @@ public final class XaeroMinimapBackend implements MapBackend {
 				Identifier icon = StructureStyles.icon(element.displayId(), SeedMap.get().isDimmed(element));
 				int size = StructureStyles.ICON_SIZE;
 				// This blit swaps v1/v2 (the minimap is drawn upside down into its framebuffer).
-				graphics.blit(icon, -size / 2, -size / 2, 0, 0, size, size, size, size, size, RenderPipelines.GUI_TEXTURED);
+				graphics.blit(icon, -size / 2, -size / 2, 0, 0, size, size, size, size, size, GuiPipeline.TEXTURED.pipeline());
 			} catch (Throwable t) {
 				fail("structure icon", t);
 			} finally {
@@ -338,7 +338,7 @@ public final class XaeroMinimapBackend implements MapBackend {
 				}
 				// Xaero places a point at offset (dx, dz) at ((ps*dx - pc*dz) * zoom, (pc*dx + ps*dz) * zoom): a rotation.
 				pose.translate(partialX, partialY, 0.0);
-				pose.mulPose(new org.joml.Quaternionf().rotationZ((float) Math.atan2(cos, sin)));
+				pose.rotate(new org.joml.Quaternionf().rotationZ((float) Math.atan2(cos, sin)));
 				pose.scale((float) zoom, (float) zoom, 1.0f);
 				double baseX = Math.floor(context.centerX);
 				double baseZ = Math.floor(context.centerZ);

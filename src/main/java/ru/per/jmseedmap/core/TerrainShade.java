@@ -1,6 +1,6 @@
 package ru.per.jmseedmap.core;
 
-import net.minecraft.world.level.levelgen.DensityFunction;
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import ru.per.jmseedmap.gen.GenContext;
 
 /** Directional light from the northwest using vanilla's preliminary surface, not exact block heights. */
@@ -12,13 +12,13 @@ final class TerrainShade {
 		int n = tile.size() * tile.cell() / step;
 		int stride = n + 3;
 		double[] h = new double[stride * stride];
-		var surface = ctx.randomState().router().preliminarySurfaceLevel();
+		if (!(ctx.generator() instanceof NoiseBasedChunkGenerator noise)) return tile;
+		var surface = noise.generatorSettings().value().noiseRouter().chunkSurfaceLevel();
 		// Adjacent tiles share their boundary samples and the one-sample halo used by the gradient.
 		for (int z = -1; z <= n + 1; z++) {
 			for (int x = -1; x <= n + 1; x++) {
-				var point = new DensityFunction.SinglePointContext((tile.tileX() * n + x) * step, 0,
+				h[(z + 1) * stride + x + 1] = ctx.randomState().sampleBlockValueUncached(surface, (tile.tileX() * n + x) * step, 0,
 					(tile.tileZ() * n + z) * step);
-				h[(z + 1) * stride + x + 1] = surface.compute(point);
 			}
 		}
 		double[] light = new double[(n + 1) * (n + 1)];
