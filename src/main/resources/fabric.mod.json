@@ -3,7 +3,7 @@
 	"id": "jm_seedmap",
 	"version": "${version}",
 	"name": "SeedMap Structures",
-	"description": "Shows structures computed from the world seed on JourneyMap and Xaero's Minimap / World Map.",
+	"description": "Find structures, compare base locations and plan Nether routes with optional JourneyMap and Xaero overlays.",
 	"authors": ["per"],
 	"license": "MIT",
 	"icon": "assets/jm_seedmap/icon.png",
@@ -17,7 +17,7 @@
 	},
 	"depends": {
 		"fabricloader": ">=0.19.5",
-		"minecraft": "~26.2",
+		"minecraft": "26.2",
 		"java": ">=25",
 		"fabric-api": "*"
 	},
