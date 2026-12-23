@@ -17,16 +17,7 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
 import org.jspecify.annotations.Nullable;
 import ru.per.jmseedmap.gen.GenContext;
 
-/**
- * Tells whether the seed in use is the server's real seed, on demand.
- * <ol>
- *   <li>The server sends a SHA-256 hash of its seed (used for biome blending). If it is there, comparing it
- *       with the hash of our seed is an exact yes/no.</li>
- *   <li>Real biomes of loaded chunks are compared with the biomes the seed predicts. This catches a wrong
- *       world type or version and still works when the server hides or fakes the hash.</li>
- * </ol>
- * Nothing is sent anywhere.
- */
+/** Compare predicted block biomes against the chunks actually received from the server. */
 public final class SeedCheck {
 	public enum Verdict { UNKNOWN, OK, SUSPECT, WRONG }
 

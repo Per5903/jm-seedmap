@@ -78,7 +78,11 @@ public final class GenContextProvider {
 			return await(id, () -> fromServer(id, server, dimension));
 		}
 
-		String serverKey = serverKey();
+		return forProfile(dimension, serverKey());
+	}
+
+	public Lookup forProfile(ResourceKey<Level> dimension, String serverKey) {
+		Minecraft mc = Minecraft.getInstance();
 		Long seed = SeedMapConfig.get().seeds.get(serverKey);
 		if (seed == null) {
 			return new Lookup(Status.NO_SEED, null);

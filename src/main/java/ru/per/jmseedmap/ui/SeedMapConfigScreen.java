@@ -17,8 +17,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import org.jspecify.annotations.Nullable;
 import ru.per.jmseedmap.SeedMapConfig;
-import ru.per.jmseedmap.core.SeedCheck;
-import ru.per.jmseedmap.core.SeedFinder;
 import ru.per.jmseedmap.core.SeedMap;
 import ru.per.jmseedmap.core.StructureStyles;
 import ru.per.jmseedmap.gen.GenContextProvider;
@@ -36,7 +34,7 @@ public final class SeedMapConfigScreen extends SeedScreen {
 
 	private @Nullable EditBox seedBox;
 	private @Nullable Button checkLine;
-	private @Nullable Button finderLine;
+	private @Nullable String displayedKey;
 	private @Nullable Button packsLine;
 	private int ticks;
 
@@ -72,7 +70,7 @@ public final class SeedMapConfigScreen extends SeedScreen {
 	@Override
 	protected void addOptions() {
 		checkLine = null;
-		finderLine = null;
+		displayedKey = null;
 		packsLine = null;
 		seedBox = null;
 		switch (tab) {
@@ -252,6 +250,7 @@ public final class SeedMapConfigScreen extends SeedScreen {
 			list.addHeader(Component.translatable("jm_seedmap.screen.seed_sp"));
 		} else if (mc.level != null) {
 			String key = GenContextProvider.serverKey();
+			displayedKey = key;
 			String address = ru.per.jmseedmap.core.SeedProfiles.address();
 			list.addHeader(Component.translatable("jm_seedmap.screen.seed", address));
 			list.addSmall(
@@ -310,20 +309,13 @@ public final class SeedMapConfigScreen extends SeedScreen {
 		list.addBig(checkLine);
 
 		if (!singleplayer && mc.level != null) {
-			list.addHeader(Component.translatable("jm_seedmap.screen.find"));
-			boolean hasHash = SeedCheck.serverHashedSeed(mc.level).isPresent();
-			Button start = Button.builder(Component.translatable("jm_seedmap.screen.find_start"), b -> {
-				SeedMap.get().startSeedSearch(null);
-				updateLines();
-			}).tooltip(Tooltip.create(Component.translatable("jm_seedmap.screen.find_tip"))).build();
-			start.active = hasHash;
-			Button stop = Button.builder(Component.translatable("jm_seedmap.screen.find_stop"), b -> {
-				SeedMap.get().seedFinder.cancel();
-				updateLines();
-			}).build();
-			list.addSmall(start, stop);
-			finderLine = infoLine(finderStatus(hasHash));
-			list.addBig(finderLine);
+			String address = ru.per.jmseedmap.core.SeedProfiles.address();
+			list.addBig(withTip(toggle("jm_seedmap.opt.server_seed", Boolean.TRUE.equals(c.requestServerSeed.get(address)), enabled -> {
+				if (enabled) c.requestServerSeed.put(address, true);
+				else c.requestServerSeed.remove(address);
+				SeedMapConfig.save();
+				SeedMap.get().serverProfile.reset();
+			}), "jm_seedmap.opt.server_seed.tip"));
 		}
 		updateLines();
 	}
@@ -356,27 +348,10 @@ public final class SeedMapConfigScreen extends SeedScreen {
 		return Component.translatable("jm_seedmap.datapacks.loaded", String.join(", ", loaded));
 	}
 
-	private static Component finderStatus(boolean hasHash) {
-		SeedFinder finder = SeedMap.get().seedFinder;
-		if (!hasHash) {
-			return Component.translatable("jm_seedmap.find.no_hash_short");
-		}
-		if (finder.isRunning()) {
-			return Component.translatable("jm_seedmap.find.progress", finder.progress(), finder.elapsedMillis() / 1000);
-		}
-		if (finder.found() != null) {
-			return Component.translatable("jm_seedmap.find.done", finder.found());
-		}
-		return Component.translatable(finder.finished() ? "jm_seedmap.find.idle_none" : "jm_seedmap.find.idle");
-	}
-
 	private void updateLines() {
 		Minecraft mc = Minecraft.getInstance();
 		if (checkLine != null) {
 			checkLine.setMessage(SeedMap.get().seedCheck.describe());
-		}
-		if (finderLine != null) {
-			finderLine.setMessage(finderStatus(SeedCheck.serverHashedSeed(mc.level).isPresent()));
 		}
 		if (packsLine != null && mc.level != null) {
 			Component status = packsStatus();
@@ -394,6 +369,10 @@ public final class SeedMapConfigScreen extends SeedScreen {
 	@Override
 	public void tick() {
 		super.tick();
+		if (displayedKey != null && !displayedKey.equals(GenContextProvider.serverKey())) {
+			rebuildWidgets();
+			return;
+		}
 		if (++ticks % 10 == 0) {
 			updateLines();
 		}
@@ -403,6 +382,7 @@ public final class SeedMapConfigScreen extends SeedScreen {
 		if (seedBox == null) {
 			return;
 		}
+		SeedMap.get().serverProfile.cancel();
 		OptionalLong seed = WorldOptions.parseSeed(seedBox.getValue());
 		SeedMapConfig c = SeedMapConfig.get();
 		if (seed.isPresent()) {

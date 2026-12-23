@@ -141,7 +141,7 @@ sourceSets {
 	}
 }
 
-['JsonFileCheck', 'TunnelNetworkCheck', 'NetherRouteCheck', 'ComparisonCheck', 'PlotCheck', 'BiomeGridCheck', 'RouteCheck'].each { name ->
+['ProfileMatchCheck', 'JsonFileCheck', 'TunnelNetworkCheck', 'NetherRouteCheck', 'ComparisonCheck', 'PlotCheck', 'BiomeGridCheck', 'RouteCheck'].each { name ->
 	def regression = tasks.register("run${name}", JavaExec) {
 		group = 'verification'
 		classpath = sourceSets.regression.runtimeClasspath

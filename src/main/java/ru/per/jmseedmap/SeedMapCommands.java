@@ -363,6 +363,7 @@ public final class SeedMapCommands {
 			return 0;
 		}
 		String key = GenContextProvider.serverKey();
+		SeedMap.get().serverProfile.cancel();
 		SeedMapConfig.get().seeds.put(key, seed.getAsLong());
 		SeedMapConfig.save();
 		SeedMap.get().resetStructures();
@@ -373,6 +374,7 @@ public final class SeedMapCommands {
 
 	private static int clearSeed(CommandContext<FabricClientCommandSource> ctx) {
 		String key = GenContextProvider.serverKey();
+		SeedMap.get().serverProfile.cancel();
 		SeedMapConfig.get().seeds.remove(key);
 		SeedMapConfig.save();
 		SeedMap.get().resetStructures();

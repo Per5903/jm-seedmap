@@ -8,15 +8,11 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
-import net.minecraft.network.chat.ClickEvent;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import ru.per.jmseedmap.core.SeedMap;
-import ru.per.jmseedmap.gen.GenContextProvider;
 import ru.per.jmseedmap.ui.SearchScreen;
 import ru.per.jmseedmap.ui.SeedMapConfigScreen;
 
@@ -77,15 +73,12 @@ public final class SeedMapClient implements ClientModInitializer {
 			SelfTest.tick(client);
 		});
 
+		net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register(seedMap.serverProfile::receive);
 		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+			seedMap.serverProfile.reset();
 			seedMap.resetStructures();
 			ru.per.jmseedmap.compat.VersionCheck.onJoin(client);
 			SelfTest.onJoin(client);
-			if (client.getSingleplayerServer() == null && SeedMapConfig.get().enabled
-				&& !SeedMapConfig.get().seeds.containsKey(GenContextProvider.serverKey())) {
-				client.gui.chatListener().handleSystemMessage(Component.translatable("jm_seedmap.hint.enter_seed")
-					.withStyle(style -> style.withColor(ChatFormatting.YELLOW).withClickEvent(new ClickEvent.SuggestCommand("/seedmap seed "))), false);
-			}
 		});
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> seedMap.onDisconnect());
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> seedMap.shutdown());
