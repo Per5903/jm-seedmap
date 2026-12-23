@@ -18,13 +18,13 @@ final class BiomeGrid {
 		samples = new String[stride * (height + 2 * pad)];
 		horizontal = new int[targets.size()][samples.length];
 		var source = ctx.generator().getBiomeSource();
-		var sampler = ctx.randomState().sampler();
+		var resolver = source.createUncachedResolver(ctx.randomState());
 		int qy = ctx.heightAccessor().getMaxY() >> 2;
 		for (int j = -pad; j < height + pad; j++) {
 			if (cancel.getAsBoolean()) throw new java.util.concurrent.CancellationException();
 			int row = (j + pad) * stride;
 			for (int i = -pad; i < width + pad; i++) {
-				samples[row + i + pad] = source.getNoiseBiome((x + i * step) >> 2, qy, (z + j * step) >> 2, sampler)
+				samples[row + i + pad] = resolver.getNoiseBiome((x + i * step) >> 2, qy, (z + j * step) >> 2)
 					.unwrapKey().map(key -> key.identifier().toString()).orElse("");
 			}
 			for (int k = 0; k < targets.size(); k++) measureRow(samples, horizontal[k], row, stride, targets.get(k));

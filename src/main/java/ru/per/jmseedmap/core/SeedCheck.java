@@ -142,7 +142,7 @@ public final class SeedCheck {
 			int qy = minQuartY + random.nextInt(quartHeight);
 			Optional<ResourceKey<Biome>> actual = chunk.getNoiseBiome(qx, qy, qz).unwrapKey();
 			Optional<ResourceKey<Biome>> predicted = ctx.generator().getBiomeSource()
-				.getNoiseBiome(qx, qy, qz, ctx.randomState().sampler()).unwrapKey();
+				.createUncachedResolver(ctx.randomState()).getNoiseBiome(qx, qy, qz).unwrapKey();
 			if (actual.isEmpty() || predicted.isEmpty()) {
 				continue;
 			}

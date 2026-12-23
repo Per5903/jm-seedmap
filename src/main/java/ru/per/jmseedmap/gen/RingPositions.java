@@ -115,7 +115,7 @@ public final class RingPositions {
 		return starts.parallelStream().map(start -> {
 			Pair<BlockPos, Holder<Biome>> closest = biomeSource.findBiomeHorizontal(
 				SectionPos.sectionToBlockCoord(start.x(), 8), 0, SectionPos.sectionToBlockCoord(start.z(), 8), 112,
-				preferredBiomes::contains, start.random(), randomState.sampler());
+				preferredBiomes::contains, start.random(), randomState);
 			return closest != null
 				? new ChunkPos(SectionPos.blockToSectionCoord(closest.getFirst().getX()), SectionPos.blockToSectionCoord(closest.getFirst().getZ()))
 				: new ChunkPos(start.x(), start.z());

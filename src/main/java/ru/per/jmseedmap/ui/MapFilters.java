@@ -37,7 +37,7 @@ public final class MapFilters {
 				filters.survey.actions.draw(g, x, y);
 			});
 			net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents.allowKeyPress(screen).register((s, event) -> {
-				if (!filters.survey.actions.visible() || event.key() != org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) return true;
+				if (!filters.survey.actions.visible() || event.key() != com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) return true;
 				filters.survey.actions.close();
 				return false;
 			});

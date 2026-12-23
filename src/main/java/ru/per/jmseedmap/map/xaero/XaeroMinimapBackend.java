@@ -338,7 +338,7 @@ public final class XaeroMinimapBackend implements MapBackend {
 				}
 				// Xaero places a point at offset (dx, dz) at ((ps*dx - pc*dz) * zoom, (pc*dx + ps*dz) * zoom): a rotation.
 				pose.translate(partialX, partialY, 0.0);
-				pose.mulPose(new org.joml.Quaternionf().rotationZ((float) Math.atan2(cos, sin)));
+				pose.rotate(new org.joml.Quaternionf().rotationZ((float) Math.atan2(cos, sin)));
 				pose.scale((float) zoom, (float) zoom, 1.0f);
 				double baseX = Math.floor(context.centerX);
 				double baseZ = Math.floor(context.centerZ);

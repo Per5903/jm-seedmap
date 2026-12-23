@@ -264,8 +264,8 @@ final class SelfTest {
 					int y = dim.equals(Level.OVERWORLD)
 						? generator.getBaseHeight(x, z, net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE_WG, level, random)
 						: 64;
-					var actual = generator.getBiomeSource().getNoiseBiome(net.minecraft.core.QuartPos.fromBlock(x),
-						net.minecraft.core.QuartPos.fromBlock(y), net.minecraft.core.QuartPos.fromBlock(z), random.sampler());
+					var actual = generator.getBiomeSource().createUncachedResolver(random).getNoiseBiome(net.minecraft.core.QuartPos.fromBlock(x),
+						net.minecraft.core.QuartPos.fromBlock(y), net.minecraft.core.QuartPos.fromBlock(z));
 					String actualId = actual.unwrapKey().map(k -> k.identifier().toString()).orElse("?");
 					String ours = tile.biomeAt(x, z).toString();
 					total++;

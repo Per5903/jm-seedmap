@@ -302,7 +302,7 @@ public final class SeedMapCommands {
 			ctx.getSource().sendError(Component.literal(e.toString()));
 			return 0;
 		}
-		net.minecraft.util.Util.getPlatform().openPath(dir);
+		com.mojang.blaze3d.Blaze3D.openPath(dir);
 		List<String> loaded = SeedMap.get().index.contexts().loadedPacks();
 		ctx.getSource().sendFeedback(Component.translatable("jm_seedmap.datapacks.folder", dir.toString()));
 		ctx.getSource().sendFeedback(loaded.isEmpty()

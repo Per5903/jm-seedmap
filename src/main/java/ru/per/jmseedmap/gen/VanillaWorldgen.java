@@ -96,12 +96,12 @@ public final class VanillaWorldgen implements AutoCloseable {
 		try {
 			LayeredRegistryAccess<RegistryLayer> layers = RegistryLayer.createRegistryAccess();
 			List<Registry.PendingTags<?>> staticTags = TagLoader.loadTagsForExistingRegistries(resources, layers.getLayer(RegistryLayer.STATIC));
-			RegistryAccess.Frozen worldgenContext = layers.getAccessForLoading(RegistryLayer.WORLDGEN);
+			RegistryAccess.Frozen worldgenContext = layers.getAccessForLoading(RegistryLayer.WORLD);
 			List<HolderLookup.RegistryLookup<?>> contextLookups = TagLoader.buildUpdatedLookups(worldgenContext, staticTags);
 			RegistryAccess.Frozen worldgen = RegistryDataLoader.load(
-				resources, contextLookups, RegistryDataLoader.WORLDGEN_REGISTRIES, Util.backgroundExecutor()
+				resources, contextLookups, RegistryDataLoader.WORLD_REGISTRIES, Util.backgroundExecutor()
 			).join();
-			RegistryAccess.Frozen registries = layers.replaceFrom(RegistryLayer.WORLDGEN, worldgen).compositeAccess();
+			RegistryAccess.Frozen registries = layers.replaceFrom(RegistryLayer.WORLD, worldgen).compositeAccess();
 
 			Registry<LevelStem> packDimensions = null;
 			if (!extra.isEmpty()) {
